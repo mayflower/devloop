@@ -1,7 +1,9 @@
 // CLI: the unskip CI guard (Obol pilot §3.2/§4). Runs on EVERY PR (spec PR + implement PR):
-//   - a NEW test file may be authored only if every test in it is `.skip`'d (spec PR);
-//   - an EXISTING test file may change ONLY by removing `.skip` (implement PR).
-// implement can thus neither author active tests nor edit existing ones. Fail-closed (exit 1).
+//   - a NEW managed test file is a violation outside `devloop/spec/*` (#21: new tests come only
+//     through a spec PR; the content is never judged);
+//   - an EXISTING test file may change ONLY by removing `.skip` (implement PR);
+//   - every changed symlink must resolve to a regular file inside the repo (#25).
+// implement can thus neither author tests nor edit existing ones. Fail-closed (exit 1).
 //
 // SCOPE: the seam applies to the tests devloop MANAGES (those `spec-to-tests` derives from a
 // reviewed spec), not to every test file in the repo. The target repo declares them in
@@ -11,11 +13,10 @@
 // Deliberately NOT branch-name-driven: an agent chooses its own branch name.
 //
 // Usage: verify-unskip <repoPath> <baseRef> [headBranch]   (baseRef e.g. origin/main)
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAllowedTestEdit, isSpecBranch } from "../core/unskip.js";
-import { parseNulPaths } from "../core/diff-paths.js";
+import { checkSymlinks, rawDiff, SymlinkReadError } from "../core/symlinks.js";
 import { readTreeEntry, TreeEntryReadError } from "../core/tree-entry.js";
 import { MANAGED_TESTS_PATH, isManagedTestPath, parseManagedTestGlobs, } from "../core/managed-tests.js";
 const repo = process.argv[2] ?? ".";
@@ -65,22 +66,19 @@ const fromWorktree = cfg.kind === "missing" ? readWorktree(MANAGED_TESTS_PATH) :
 const managedRaw = cfg.kind === "file" ? fromBase : fromWorktree;
 const managedSource = cfg.kind === "file" ? "base" : fromWorktree !== "" ? "worktree" : "default";
 const managedGlobs = parseManagedTestGlobs(managedRaw);
-// The changed paths: NUL-separated (-z: no quoting of non-ASCII/special characters) and without
-// rename detection (a rename shows BOTH the old and the new path, so the old one is judged as a
-// deletion). Unlike `git show` of an absent file, a failing diff (unresolvable base, ...) is NOT
-// "no test files": it fails closed with exit 1.
-const changedPaths = () => {
+// The changed entries: NUL-separated (-z: no quoting) and without rename detection (a rename shows
+// BOTH the old and the new path, so the old one is judged as a deletion). A failing diff
+// (unresolvable base, ...) is NOT "no test files": it fails closed with exit 1.
+const diffEntries = () => {
     try {
-        const raw = execFileSync("git", ["-C", repo, "diff", "--no-renames", "-z", "--name-only", `${base}...HEAD`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 });
-        return parseNulPaths(raw);
+        return rawDiff(repo, base);
     }
     catch (e) {
-        const detail = String(e.stderr ?? e.message ?? e).trim();
-        process.stderr.write(`verify-unskip: cannot compute the changed paths against base "${base}" (git diff failed): ${detail}\n`);
-        process.exit(1);
+        return fail(`cannot compute the changed paths against base "${base}" (git diff failed): ${e.message}`);
     }
 };
-const testFiles = changedPaths().filter((f) => TEST_FILE.test(f));
+const entries = diffEntries();
+const testFiles = entries.map((e) => e.path).filter((f) => TEST_FILE.test(f));
 const changed = testFiles.filter((f) => isManagedTestPath(f, managedGlobs));
 const unmanaged = testFiles.filter((f) => !isManagedTestPath(f, managedGlobs));
 const violations = [];
@@ -102,6 +100,16 @@ for (const file of changed) {
     }
     const oldType = describe(oldEntry);
     const newType = describe(newEntry);
+    if (oldEntry.kind === "missing") {
+        // REQ-NEWTEST-1: a new managed test file is judged by its existence, never its content.
+        violations.push({
+            file,
+            reason: "new managed test file outside a spec PR; new managed tests come only through a spec PR (devloop/spec/*)",
+        });
+        // A new symlink/submodule additionally gets the type reason below (REQ-UNSKIPCONTENT-4).
+        if (newType === null)
+            continue;
+    }
     if (oldType !== null || newType !== null) {
         const where = [oldType !== null ? `${oldType} in base` : "", newType !== null ? `${newType} in HEAD` : ""]
             .filter((x) => x !== "")
@@ -117,13 +125,24 @@ for (const file of changed) {
     if (!isAllowedTestEdit(oldContent, newContent)) {
         violations.push({
             file,
-            reason: oldContent === ""
-                ? "new test file contains an active (non-.skip) test (spec-PR tests must be skipped)"
-                : newContent === ""
-                    ? "existing test file deleted or emptied (also when renamed away; implement must not remove tests)"
-                    : "existing test file changed beyond removing `.skip` (implement must not edit tests)",
+            reason: newContent === ""
+                ? "existing test file deleted or emptied (also when renamed away; implement must not remove tests)"
+                : "existing test file changed beyond removing `.skip` (implement must not edit tests)",
         });
     }
+}
+// REQ-SYMLINK-*: every changed path whose HEAD entry is a symlink, independent of name and scope.
+let symlinks = [];
+try {
+    const r = checkSymlinks(repo, entries);
+    symlinks = r.symlinks;
+    violations.push(...r.violations);
+}
+catch (e) {
+    if (!(e instanceof SymlinkReadError))
+        throw e;
+    const links = entries.filter((x) => x.newMode === "120000").map((x) => x.path);
+    fail(`cannot read symlink entries/targets @ ${base}...HEAD (symlinks: ${links.join(", ")}): ${e.message}`);
 }
 const ok = violations.length === 0;
 process.stdout.write(JSON.stringify({
@@ -134,6 +153,7 @@ process.stdout.write(JSON.stringify({
     managedSource,
     checked: changed,
     unmanaged,
+    symlinks,
     violations,
 }, null, 2) + "\n");
 process.exit(ok ? 0 : 1);
