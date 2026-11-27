@@ -35,7 +35,7 @@ node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/req-delta.js <alte-spec> <neue-spec>   # {
 - **added** → neuen Test, `.skip`'t (wie oben).
 - **changed** → den bestehenden Test (gleiche `REQ-`-ID) ändern **und `.skip` wieder setzen**. Sonst rötet der jetzt-aktive Test gegen den (noch alten) Code `main` beim Spec-PR-Merge. `implement` entskippt ihn später, nachdem der Code nachgezogen ist.
 - **removed** → den Test entfernen (sonst rote verwaiste `REQ-`-Referenz im Trace-Gate).
-Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles auf dem **Spec-PR** (`devloop/spec/<slug>`); dort darfst du Tests autoren/ändern/re-skippen — `verify-unskip` greift dort nicht.
+Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles auf dem **Spec-PR** (`devloop/spec/<slug>`); dort darfst du Tests autoren/ändern/re-skippen — `verify-unskip` greift dort nicht. Neue Testdateien entstehen **nur hier**: im Impl-PR sind neue verwaltete Tests eine Verletzung. Lege keine Symlinks auf Verzeichnisse an (Symlinks nur auf reguläre Dateien im Repo).
 
 ## Grenzen
 
