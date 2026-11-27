@@ -113,7 +113,7 @@ export function checkSymlinks(repo: string, entries: DiffEntry[]): SymlinkResult
   }
   const violations: { file: string; reason: string }[] = [];
   for (const i of infos) {
-    const t = JSON.stringify(i.target);
+    const t = i.target;
     let why: string | null = null;
     if (i.resolved === null) {
       why = `outside the repo, absolute, the repo root or empty`;

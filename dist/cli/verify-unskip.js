@@ -100,16 +100,6 @@ for (const file of changed) {
     }
     const oldType = describe(oldEntry);
     const newType = describe(newEntry);
-    if (oldEntry.kind === "missing") {
-        // REQ-NEWTEST-1: a new managed test file is judged by its existence, never its content.
-        violations.push({
-            file,
-            reason: "new managed test file outside a spec PR; new managed tests come only through a spec PR (devloop/spec/*)",
-        });
-        // A new symlink/submodule additionally gets the type reason below (REQ-UNSKIPCONTENT-4).
-        if (newType === null)
-            continue;
-    }
     if (oldType !== null || newType !== null) {
         const where = [oldType !== null ? `${oldType} in base` : "", newType !== null ? `${newType} in HEAD` : ""]
             .filter((x) => x !== "")
@@ -117,6 +107,14 @@ for (const file of changed) {
         violations.push({
             file,
             reason: `managed test path is not a regular file (${where}); only regular test files are allowed`,
+        });
+        continue;
+    }
+    if (oldEntry.kind === "missing") {
+        // REQ-NEWTEST-1: a new managed test file is judged by its existence, never its content.
+        violations.push({
+            file,
+            reason: "new managed test file outside a spec PR; new managed tests come only through a spec PR (devloop/spec/*)",
         });
         continue;
     }
@@ -136,7 +134,9 @@ let symlinks = [];
 try {
     const r = checkSymlinks(repo, entries);
     symlinks = r.symlinks;
-    violations.push(...r.violations);
+    // One violation per file: type (UNSKIPCONTENT-4) > NEWTEST-1 > SYMLINK-1.
+    const seen = new Set(violations.map((v) => v.file));
+    violations.push(...r.violations.filter((v) => !seen.has(v.file)));
 }
 catch (e) {
     if (!(e instanceof SymlinkReadError))
