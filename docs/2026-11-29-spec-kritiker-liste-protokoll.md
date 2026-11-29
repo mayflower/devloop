@@ -116,6 +116,10 @@ ganzen Spec (Fukuda et al., arXiv 2509.09975: Erkennung fällt bei langen Dokume
 Schwere in einem zweiten frischen Aufruf, Few-Shot aus früheren Fehleinstufungen. Kandidaten für
 eine spätere Messung.
 
+**Variante (e), Prüfung je Abschnitt in beide Richtungen** (Tobias, 2026-11-29): Sie kommt erst nach
+diesem Lauf. Weil die Ergebnisse dieses Laufs normal ausgewertet werden, braucht (e) **frische
+Mutanten**; die hier verwendeten sind danach verbraucht.
+
 ## Messgrößen
 
 Für jede Auswertung X ∈ {a, b, c}:
