@@ -3,7 +3,8 @@
 //     through a spec PR; the content is never judged);
 //   - an EXISTING test file may change ONLY by removing `.skip` (implement PR);
 //   - every changed symlink must resolve to a regular file inside the repo (#25).
-// implement can thus neither author tests nor edit existing ones. Fail-closed (exit 1).
+// implement can thus neither add test files nor edit existing ones. Not covered: test() calls in a
+// non-test module that a test imports (limit, issue #41). Fail-closed (exit 1).
 //
 // SCOPE: the seam applies to the tests devloop MANAGES (those `spec-to-tests` derives from a
 // reviewed spec), not to every test file in the repo. The target repo declares them in
