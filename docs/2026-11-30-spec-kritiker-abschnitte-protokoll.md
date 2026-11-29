@@ -80,6 +80,22 @@ frischen Mutanten** mit dem Kritiker, der die ganze Spec prüft.
 Alle Läufe sind frisch, blind (zufällig benannte Verzeichnisse) und nur lesend. Ein misslungener
 Lauf wird einmal unverändert wiederholt.
 
+## Abweichung nach Phase 1 (2026-11-30, vor jedem Ergebnis aus (e), von Tobias entschieden)
+
+- Phase 1 (Zuordnung und Vergleichslauf (g)) verbrauchte 8,2 Mio. Tokens, geschätzt waren 6 Mio.
+- Die Zuordnung war sehr großzügig. Vorwärts-Eingaben haben im Median 41.000 Zeichen, maximal
+  122.000. Rund 70 % aller Grundlagenabschnitte galten als „im Umfang“, das wären 1.139
+  Rückwärts-Läufe gewesen statt der geschätzten 300–600.
+- Hochgerechnet hätte das Experiment ≈ 48 Mio. Tokens gekostet statt der geschätzten 10–12 Mio.
+- **Entscheidung (Option B):** Rückwärts läuft nur gegen Grundlagenabschnitte aus Primärquellen
+  (KONZEPT, constitution, Issues, Recherche, Katalog), nicht gegen Vorgänger-Specs. Das sind 501
+  Rückwärts-Läufe. Vorwärts bleibt unverändert (226 Läufe).
+- Die Belege der beiden O3-W-Mutanten (m2 O3: KONZEPT:76; plan O3: issue-36:16) liegen in
+  Primärquellen.
+- **Zuordnungsverlust (Messgröße 6) vor Phase 2 gemessen:** 0 von 6 W-Mutanten mit Belegstelle. Bei
+  allen liegt die Belegstelle in der Vorwärts-Eingabe der Einheit des Ziel-REQ.
+- Die Ergebnisse von (g) lagen zu diesem Zeitpunkt vor, waren aber nicht ausgewertet.
+
 ## Messgrößen
 
 Für **(e)** (Vorwärts- und Rückwärtsbefunde zusammen) und für **(g)** (ganze Spec) gilt:
