@@ -79,13 +79,39 @@ test("[REQ-UNSKIPCONTENT-1] new 1.2 MB test file with an ACTIVE test is a violat
   expect(files(out.violations)).toEqual(["big.test.ts"]);
 });
 
-test("[REQ-UNSKIPCONTENT-1] counter-probe: new 1.2 MB file with all tests skipped passes and is checked (already green: today an empty read is 'allowed' by accident)", () => {
+// Reversed by REQ-NEWTEST-1 (#21): a new managed file is a violation whatever it contains. What stays
+// checked here: the size is NOT a read error — the verdict is the judged REQ-NEWTEST-1 violation
+// (JSON on stdout, devloop/spec/ message), not a fail-closed read error on stderr.
+test("[REQ-UNSKIPCONTENT-1][REQ-NEWTEST-1] new 1.2 MB file with all tests skipped is the REQ-NEWTEST-1 violation, not a read error", () => {
   startPr();
   put("big.test.ts", SKIPPED + PADDING);
   git("add", "-A");
   commit("spec-like: big skipped file");
   expect(blobSize("HEAD:big.test.ts")).toBeGreaterThan(MIB);
   const r = run();
+  expect(r.status).toBe(1);
+  expect(r.stderr).not.toMatch(/cannot read|read error|ENOBUFS/i);
+  const out = JSON.parse(r.stdout);
+  expect(out.ok).toBe(false);
+  expect(out.checked).toEqual(["big.test.ts"]);
+  const v = (out.violations as { file: string; reason: string }[]).filter((x) => x.file === "big.test.ts");
+  expect(v.some((x) => x.reason.includes("devloop/spec/"))).toBe(true);
+});
+
+// Counter-probe for the reversed test above (spec: same construction as an EXISTING skipped file,
+// PR only removes .skip -> exit 0). Kept separate from the base-1.2-MB counter-probe further down on
+// purpose: this one starts from the same SKIPPED + PADDING content as the reversed test.
+test("[REQ-UNSKIPCONTENT-1] counter-probe: the same 1.2 MB skipped file as an EXISTING file, PR only removes .skip: exit 0", () => {
+  put("big.test.ts", SKIPPED + PADDING);
+  git("add", "-A");
+  commit("base: big skipped file");
+  startPr();
+  put("big.test.ts", (SKIPPED + PADDING).replaceAll("test.skip(", "test("));
+  git("add", "-A");
+  commit("implement: unskip the big file");
+  expect(blobSize("HEAD:big.test.ts")).toBeGreaterThan(MIB);
+  const r = run();
+  expect(r.stderr).toBe("");
   expect(r.status).toBe(0);
   const out = JSON.parse(r.stdout);
   expect(out.violations).toEqual([]);
@@ -268,14 +294,37 @@ test("[REQ-UNSKIPCONTENT-3] BASE blob of an existing test file is missing: exit 
   expect(r.stdout).not.toMatch(/"ok":\s*true/);
 });
 
-test("[REQ-UNSKIPCONTENT-2] a plainly absent path (new file: absent in base) is NOT a read error: exit 0 for a new skipped file", () => {
+// Reversed by REQ-NEWTEST-1 (#21): exit 1 now — but as the judged REQ-NEWTEST-1 violation (JSON on
+// stdout, devloop/spec/ message), NOT as a read error. "Absent in base" stays a normal result.
+test("[REQ-UNSKIPCONTENT-2][REQ-NEWTEST-1] a plainly absent path (new file: absent in base) is NOT a read error: the new skipped file is the REQ-NEWTEST-1 violation", () => {
   startPr();
   put("n.test.ts", SKIPPED);
   git("add", "-A");
   commit("spec-like: new skipped test");
   const r = run();
+  expect(r.status).toBe(1);
+  expect(r.stderr).not.toMatch(/cannot read|read error|neither/i);
+  const out = JSON.parse(r.stdout);
+  expect(out.ok).toBe(false);
+  expect(out.checked).toEqual(["n.test.ts"]);
+  const v = (out.violations as { file: string; reason: string }[]).filter((x) => x.file === "n.test.ts");
+  expect(v.some((x) => x.reason.includes("devloop/spec/"))).toBe(true);
+});
+
+test("[REQ-UNSKIPCONTENT-2] counter-probe: the same skipped n.test.ts as an EXISTING file, PR only removes .skip: exit 0, checked", () => {
+  put("n.test.ts", SKIPPED);
+  git("add", "-A");
+  commit("base: skipped n.test.ts");
+  startPr();
+  put("n.test.ts", SKIPPED.replaceAll("test.skip(", "test("));
+  git("add", "-A");
+  commit("implement: unskip");
+  const r = run();
+  expect(r.stderr).toBe("");
   expect(r.status).toBe(0);
-  expect(JSON.parse(r.stdout).checked).toEqual(["n.test.ts"]);
+  const out = JSON.parse(r.stdout);
+  expect(out.violations).toEqual([]);
+  expect(out.checked).toEqual(["n.test.ts"]);
 });
 
 test("[REQ-UNSKIPCONTENT-2] a deleted file (absent in HEAD) is judged as a deletion, not reported as a read error", () => {
