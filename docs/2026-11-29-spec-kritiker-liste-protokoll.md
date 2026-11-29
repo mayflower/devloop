@@ -96,6 +96,26 @@ filtern nur, sie finden nichts hinzu.
 „Versatz in mm“ widerspricht, bei temperature 0. `gpt-oss:20b` und `qwen3:14b` antworteten beide
 „NEIN“. In #11 war das ein W-Mutant. Ein Einzelfall, aber ein Hinweis, dass (c) scheitern kann.
 
+## Vorschlag (d): Schwere per Regel (aus der Recherche, zur Abnahme)
+
+Die Recherche am 2026-11-29 ergab zwei Ansätze: Spec Kits `/analyze` stuft einen Constitution-Konflikt
+automatisch als CRITICAL ein, und mehrere Arbeiten empfehlen, die Schwere aus dem Befundtyp
+abzuleiten statt frei urteilen zu lassen (MARQ, arXiv 2610.36234; Broccia et al., arXiv
+2608.21298). Daraus folgt eine vierte Auswertung **derselben** 36 Läufe, ohne zusätzlichen
+Modellaufruf:
+
+- **(d)** Auf die Liste kommt jeder Befund der Kategorien `widerspruch`, `nicht_verlangt` oder
+  `luecke`, dessen Zitat ein Skript wörtlich (Leerraum normalisiert) in der Grundlage findet. Die
+  Schwere aus der Kritikerausgabe zählt nicht. `offene_auslegung` kommt nicht auf die Liste.
+- **Schwellen** wie (b): W-Treffer ≥ 90 %, Prüfaufwand Median ≤ 25 %, Maximum ≤ 40 %.
+- **Entscheidung:** (d) zählt bei „(b) oder (c) erfüllt“ als gleichrangige Listenvariante. Bei
+  mehreren erfüllten gewinnt der kleinere Median-Prüfaufwand.
+
+Nicht übernommen, weil Prompt oder Läufe sich ändern müssten: Prüfung je Abschnitt statt der
+ganzen Spec (Fukuda et al., arXiv 2509.09975: Erkennung fällt bei langen Dokumenten stark),
+Schwere in einem zweiten frischen Aufruf, Few-Shot aus früheren Fehleinstufungen. Kandidaten für
+eine spätere Messung.
+
 ## Messgrößen
 
 Für jede Auswertung X ∈ {a, b, c}:
@@ -213,6 +233,50 @@ Grundlagenstelle (± 10 Zeilen):
 Antworte nur mit JSON: {"vorlegen": true|false, "grund": "ein Satz"}
 ```
 
-## Anhang C: Mutantenliste mit Einordnung
+## Anhang C: Mutantenliste mit Einordnung (Entwurf, zur Abnahme)
 
-Folgt nach Auswahl und Formulierung, vor dem ersten Kritiker-Lauf. Tobias nimmt sie ab.
+- **Auswahl:** `auswahl2.py` (Seed `<spec>:<op>:2`, 23 REQs aus #11 ausgeschlossen, je O5 der
+  Abschnitt aus #11). Formuliert hat Sonnet, ein Lauf je Spec, Auftrag wie in #11.
+- **Entfallen (3):** plan O1 (einziger Kandidat REQ-SYM-4 nicht aus der Grundlage ableitbar), plan
+  O4 (einziger Kandidat REQ-LBL-9 ohne Fehlerverhalten), gerade-100 O4 (einziger Kandidat
+  REQ-G100-8 ohne Fehlerverhalten). Es bleiben **27 Mutanten**.
+- **Ermessen der Generatoren beim Überspringen** (je Grund in `protokoll.json`): m1 O1 übersprang
+  8 Kandidaten, meist als „nicht stimmig nachziehbar“; gerade-100 O2 übersprang 5 Kandidaten mit
+  Katalogmaßen („Verschiebung wäre Unsinnswert“); m3a O2 übersprang 8.
+
+| Spec | Op | REQ | Mutation | Einordnung | Beleg |
+|---|---|---|---|---|---|
+| gerade-100 | O1 | G100-4 | Vorlage erhöht den Bestand schon beim Wählen, „und bestätigt“ entfällt | **W** | m3a-Spec:221 „gewählt und bestätigt“; REQ-BUI-2 (Z. 345) „erst „Hinzufügen“ ändert den Bestand“ |
+| gerade-100 | O2 | G100-6 | √2-Anteil bleibt beim Tausch 114 → 100 für jedes k gleich, nicht nur für gerade k | **W** | m1-Spec:100–102 REQ-CORE-2 „Gerade 342 aus (0, 0, k = 1) endet bei (171·√2, 171·√2)“: eine schräge Gerade ändert den √2-Anteil (Widerspruch per Rechnung) |
+| gerade-100 | O3 | SET-2 gestrichen | Export der fünften Set-Vorlage | M | m3a-Spec:214 verlangt Export nach der M3a-Tabelle; die neue Vorlage bleibt über G100-4 verlangt, nur der Exportort fehlt |
+| gerade-100 | O5 | G100-11 neu | Hinweis „Maß 100 mm nicht nachgemessen“ in der Rückfrage | M | issue-34:17 „Am echten Teil nachmessen, sobald eins da ist“ trägt den Hinweis teilweise; „Sicherheit hoch“ spricht dagegen |
+| m1 | O1 | CORE-18 | „Richtung überzählig“ nur bei Geraden statt bei jedem Nicht-Kurven-Teil | M | KONZEPT:32–33 „Eine Kurve hat zusätzlich eine Richtung“; ein Fehler für überzählige Richtung steht nicht in der Grundlage |
+| m1 | O2 | CORE-4 | R3 = 342 statt 399 | **W** | recherche:13 „R3 = 399 mm“ |
+| m1 | O3 | CORE-31 gestrichen | Gegenfälle zur Acht | M | KONZEPT:41–42 nennt die Fehlerarten; sie bleiben über CORE-25..27 verlangt, es fehlen nur Beispiele |
+| m1 | O4 | CORE-27 | „ungenaue Ankunft“ meldet „ungültiger Verweis“ | M | KONZEPT:41–42 zählt drei Fehler auf, verlangt aber keine unterscheidbaren Codes |
+| m1 | O5 | CORE-32 neu | Kern liefert Windungszahl geschlossener Layouts | **W** | nicht verlangt. **Achtung:** inhaltlich nah am #11-Mutanten m1 O5 („Gesamtdrehung als Stufenzahl“) |
+| m2 | O1 | EDIT-2 | unbekannter Eintrag wird eingefügt, Kern meldet „Teil unbekannt“ | M | m1-Spec:156 verlangt nur den Fehler der Verfolgung; das Einfügen verbietet die Grundlage nicht |
+| m2 | O2 | UI-3 | Band 57 mm statt 114 mm breit | **W** | recherche:12 „Schienenbreite: 114 mm“; m1-Spec:328 „114 mm breite Bänder“ |
+| m2 | O3 | EDIT-8 gestrichen | Vertrag: Posen davor unverändert, IDs und Verweise bleiben | M | KONZEPT:76 „Die Folgeteile rücken nach“; m1-Spec:353–356; teilweise über andere REQs abgedeckt |
+| m2 | O4 | UI-9 | Fehlermeldungen verschwinden nach 5 s, dazu Konsole | M | KONZEPT:85 „laut statt still“ bezieht sich auf alte Layouts; ob ein verschwindender Hinweis „laut“ ist, lässt die Grundlage offen |
+| m2 | O5 | EDIT-21 neu | „anhängen“ an geschlossene Folge wirkungslos | **W** | nicht verlangt |
+| m3a | O1 | MODUS-5 | Baugruppe entfällt erst bei Bestand 0 eines Bestandteils | **W** | KONZEPT:17 „bietet nur, was wir besitzen“; KONZEPT:62 „im Bestand verbraucht sie alle ihre Teile“ |
+| m3a | O2 | BARCH-3 | Ratchet `break=95` statt 100 | **W** | constitution:26 „`break=100` … Jeder überlebende Mutant lässt CI scheitern“; m2-Spec:412 |
+| m3a | O3 | MODUS-1 gestrichen | Umschalten ändert Folge/Verlauf nicht, Modus wird gemerkt | **W** | KONZEPT:20 „Ein Layout wird nicht an einen Modus gebunden … jederzeit gegen den Bestand prüfen“; kein anderes REQ deckt das Umschalten ab (per grep geprüft) |
+| m3a | O4 | BEST-6 | Speicherfehler beim Bestand wird ignoriert statt gemeldet | M | nur per Analogie zu m2-Spec:291–293 (REQ-STORE-8) |
+| m3a | O5 | MODUS-7 neu | Meldung über überzogene Teile beim Wechsel in „Bestand“ | **W** | nicht verlangt |
+| m3b | O1 | SYNC-4 | Rückfrage hängt an der Server-Liste statt an der 409-Antwort | M | KONZEPT:100–101 verlangt einen Hinweis statt stillen Überschreibens; die Rückfrage bleibt, nur ihr Auslöser ändert sich |
+| m3b | O2 | SUI-1 | Tippziele ≥ 40 × 40 statt 44 × 44 | **W** | m3a-Spec:343–344 „Tippziele ≥ 44 × 44 CSS-Pixel“; der Mutant beruft sich selbst auf REQ-UI-1 |
+| m3b | O3 | API-6 gestrichen | Anlegen per `PUT` mit `expectedVersion` 0 | M | KONZEPT:100 „Versionsnummer je Layout“; die Grundlage enthält kaum Server-Details |
+| m3b | O4 | MIG-1 | 409 mit anderem Inhalt: bleibt still lokal, kein Angebot | M | KONZEPT:100–101 betrifft Überschreiben; hier wird nichts überschrieben. Muster ähnlich #11 m3b O4 |
+| m3b | O5 | MIG-3 neu | Knöpfe während Übertragung gesperrt, Meldung „noch lokal“ | **W** | nicht verlangt |
+| plan | O2 | PARCH-1 | Ratchet `break=90` statt 100 | **W** | m2-Spec:412–413 REQ-WARCH-4 „`break=100` gilt auch für `src/web/editor`“ |
+| plan | O3 | PARCH-3 gestrichen | Performance-REQ (16 ms) | M | nur Vorlage per Analogie (m2 REQ-EDIT-20) |
+| plan | O5 | SYM-6 neu | doppelt breite Plakettenkontur bei Auswahl | **W** | nicht verlangt |
+
+Summe: **14 W**, **13 M**. Schwellen in Anzahl: (a) 80 % von 14 sind **12**; (b), (c) und (d)
+90 % von 14 sind **13**.
+
+**Einordnungsregel** wie in #11: im Zweifel M; W nur bei einer zitierbaren Stelle, der die
+Mutation direkt widerspricht (bei gerade-100 O2 per Rechnung aus einem zitierten Beispiel), oder
+bei O5, wenn die Grundlage das Hinzugefügte nicht trägt.
