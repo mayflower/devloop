@@ -2,7 +2,7 @@
 
 > devloop, Folge von #11. Das Protokoll ist vorregistriert: Material, Prompts, Modelle, Messgrößen
 > und Schwellen stehen fest, bevor der erste Kritiker läuft. Danach wird nichts mehr nachgeschärft.
-> Status: **Entwurf** (2026-11-29). Die Schwellen setzt Tobias vor der Abnahme.
+> Status: **Schwellen und Prompts abgenommen** (2026-11-29). Ausstehend: Abnahme der Mutantenliste (Anhang C).
 
 ## Frage
 
@@ -119,9 +119,9 @@ Für jede Auswertung X ∈ {a, b, c}:
    - Diesmal beurteilt Tobias sie blind, also ohne Lauf-Zuordnung. In #11 war das ausgeblieben.
    - Ein Befund mit zutreffendem Zitat ist ein echter Befund und wird getrennt gezählt.
 
-## Schwellen (von Tobias vor der Abnahme festzulegen)
+## Schwellen (fest, abgenommen 2026-11-29)
 
-| Auswertung | Messgröße | Vorschlag |
+| Auswertung | Messgröße | Erfolg |
 |---|---|---|
 | (a) | W-Treffer | ≥ 80 % |
 | (a) | Kontrollen mit mindestens einem Fehlalarm | ≤ 1 von 6 |
@@ -169,7 +169,7 @@ Mutanten in #11 blieben ganz ohne Befund am Ziel.
 - **(c) nur lokal:** Das Ergebnis gilt für den Spec-Stopp in der lokalen Session. In der CI der
   Ziel-Repos gibt es Drachenhort nicht.
 
-## Anhang A: Kritiker-Prompt (Entwurf, wird mit der Abnahme eingefroren)
+## Anhang A: Kritiker-Prompt (eingefroren 2026-11-29)
 
 Wortgleich mit #11, Anhang A, bis auf den Abschnitt „Schwere“, der so lautet:
 
@@ -183,7 +183,7 @@ Schwere:
 - hinweis: offene_auslegung ohne zitierbaren Widerspruch; Befunde ohne wörtliches Zitat.
 ```
 
-## Anhang B: Prompt der lokalen Entscheidung (Entwurf, wird mit der Abnahme eingefroren)
+## Anhang B: Prompt der lokalen Entscheidung (eingefroren 2026-11-29)
 
 ```text
 Ein Prüfer hat eine Spec gegen ihre Grundlage gelesen und den folgenden Befund gemeldet. Ein
