@@ -318,6 +318,15 @@ test("[REQ-SYMLINK-1] link with an absolute target that points at a regular file
   expectSymlinkViolation(parse(r), "t/abs-readme", target);
 });
 
+test("[REQ-SYMLINK-1] absolute target /README.md from the repo root is a violation, although README.md exists in HEAD (absolute is never joined)", () => {
+  startPr();
+  link("abs-root", "/README.md"); // joined naively with the link's dir it would be README.md, a regular file in HEAD
+  commitAll("implement: absolute link that a naive join would resolve into the repo");
+  const r = run();
+  expect(r.status).toBe(1);
+  expectSymlinkViolation(parse(r), "abs-root", "/README.md");
+});
+
 test("[REQ-SYMLINK-1] link with target ../../außerhalb (beyond the repo root) is a violation", () => {
   startPr();
   link("t/out", "../../außerhalb");
