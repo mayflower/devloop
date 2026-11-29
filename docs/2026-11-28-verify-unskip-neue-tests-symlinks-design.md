@@ -86,6 +86,8 @@ Verzeichnis verwaltete Tests landen, lässt sich am Link-Pfad nicht ablesen.
 - **REQ-UNSKIPNEU-4** *(ubiquitous)* — Unverändert bleiben: No-op auf `devloop/spec/*`,
   Pfadermittlung, Lesen des Scopes aus der Basis, Aufruf und Exit-Codes. Das Ausgabeformat
   bekommt ein Feld `symlinks` mit den geprüften geänderten Symlinks; die übrigen Felder bleiben.
+  Je Pfad steht höchstens eine Verletzung in `violations`, Rangfolge: Typ (REQ-UNSKIPCONTENT-4) vor
+  REQ-NEWTEST-1 vor REQ-SYMLINK-1. Der Exit-Code bleibt 1, sobald eine greift.
 - **REQ-UNSKIPNEU-5** *(ubiquitous)* — `USAGE.md`, `agents/devloop-implement.md` und
   `agents/devloop-spec-to-tests.md` sollen nennen: Neue verwaltete Tests nur im Spec-PR;
   Symlinks nur auf reguläre Dateien im Repo.
@@ -103,6 +105,10 @@ durchgeht. Nach REQ-NEWTEST-1 ist sie eine Verletzung; die Erwartung kehrt sich 
   REQ-NEWTEST-1-Meldung unterscheiden).
 - `test/core/unskip.test.ts`: die Fälle zu `hasActiveTest` und „a NEW test file … is allowed iff
   every test is skipped“ entfallen bzw. werden auf die neue Regel umgestellt.
+- `test/cli/verify-unskip.test.ts` „spec PR: a NEW all-skipped test file is allowed (exit 0)“: läuft
+  auf Branch `spec` ohne Head-Branch-Argument, also als Impl-PR, und wird nach REQ-NEWTEST-1 rot.
+  Der Titel meint den Spec-PR; der Test bekommt deshalb `devloop/spec/b` als Head-Branch und bleibt
+  bei Exit 0 (No-op). (Nachgetragen nach der Teststation, 2026-11-28.)
 - Alle übrigen bestehenden Tests bleiben unverändert grün.
 
 ## Detektoren (Wirkung) und Mutationsproben
