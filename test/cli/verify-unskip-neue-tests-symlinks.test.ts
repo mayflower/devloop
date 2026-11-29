@@ -504,6 +504,49 @@ test("[REQ-SYMLINK-3] the link's blob (its target text) is missing from the obje
   expect(r.stderr).toContain("HEAD");
 });
 
+test("[REQ-SYMLINK-3] the TARGET file's blob is missing from the object store: exit 1, stderr names the link and the ref", () => {
+  put("img/b.jpg", "JPEGDATA\n");
+  commitAll("base: image");
+  startPr();
+  link("img/a.jpg", "b.jpg");
+  commitAll("implement: link to an existing image");
+  rmSync(looseObject("HEAD:img/b.jpg"));
+  expect(gitOk("cat-file", "-e", "HEAD:img/b.jpg")).toBe(false);
+  expect(gitOk("cat-file", "-e", "HEAD:img/a.jpg")).toBe(true); // the link's own blob is intact
+  const r = run();
+  expect(r.status).toBe(1);
+  expect(r.stdout).not.toMatch(/"ok":\s*true/);
+  expect(r.stderr).toContain("img/a.jpg");
+  expect(r.stderr).toContain("HEAD");
+});
+
+test("[REQ-SYMLINK-1] link to a submodule (gitlink) is a violation", () => {
+  put("a.txt", "x\n");
+  commitAll("base: file");
+  const sha = git("rev-parse", "HEAD").trim();
+  git("update-index", "--add", "--cacheinfo", `160000,${sha},sm`);
+  commit("base: submodule sm");
+  expect(modeOf("sm")).toBe("160000");
+  startPr();
+  link("t/sm-link", "../sm");
+  git("add", "t/sm-link");
+  commit("implement: link to the submodule");
+  const r = run();
+  expect(r.status).toBe(1);
+  expectSymlinkViolation(parse(r), "t/sm-link", "../sm");
+});
+
+test("[REQ-SYMLINK-1] the target is taken literally, not trimmed: 'a.txt ' (trailing space) is missing, a violation", () => {
+  put("a.txt", "x\n");
+  commitAll("base: file");
+  startPr();
+  link("l", "a.txt ");
+  commitAll("implement: link with a trailing space");
+  const r = run();
+  expect(r.status).toBe(1);
+  expectSymlinkViolation(parse(r), "l", "a.txt ");
+});
+
 test("[REQ-UNSKIPNEU-4] spec branch with a directory link is a no-op pass (exit 0)", () => {
   startPr("devloop/spec/x");
   link("t/cy", "../cypress");
