@@ -170,3 +170,17 @@ wird unter „Bekannte Grenzen“ dokumentiert.
   Review.
 - **Scope-unabhängige Symlink-Regel:** Repos mit engem Scope bekommen auch für Links außerhalb
   ihrer verwalteten Tests eine Verletzung. Gemessen ohne Treffer seit der devloop-Einführung.
+- **Tests in Nicht-Testdateien:** Ein Impl-PR, der nur `.skip` entfernt und in einem von der
+  Testdatei importierten Modul (`src/helper.ts`) ein `test(…)` ergänzt, besteht die Naht; vitest
+  führt den zusätzlichen Test aus (gemessen: 2 statt 1 Test). Bestand schon auf `main` (v0.16.0).
+  Schließen ließe es sich erst über einen Vergleich der Testmenge; Folge-Issue #41.
+- **Lexikalische statt physischer Auflösung:** Das Link-Ziel wird rein textlich normalisiert. Liegt
+  in der Basis schon ein Verzeichnis-Link (`sup -> cypress/support`), löst `t/cy -> ../sup/../e2e`
+  textlich auf die reguläre Datei `e2e` auf, das Betriebssystem aber auf `cypress/e2e`. Kein
+  gemessenes Repo hat einen solchen Verzeichnis-Link.
+- **Submodule** (gitlinks) mit Testdateien prüft die Naht nicht. Wirkung nur, wenn die CI
+  Submodule auscheckt; keine gemessene CI tut das.
+- **Andere Urteile in obol:** Die Kostenmessung oben stammt aus bsk. In obol wechseln 2 von 51
+  gemergten PRs von bestanden auf Verletzung (#19 `devloop/account-detail-spec`, #28
+  `devloop/wallet-topup-spec`): Spec-PRs von vor der Branch-Konvention `devloop/spec/`
+  (2026-06-21). Nach heutigem Vertrag ist das das gewollte Urteil.
