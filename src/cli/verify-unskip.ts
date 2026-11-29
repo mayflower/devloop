@@ -1,7 +1,9 @@
 // CLI: the unskip CI guard (Obol pilot §3.2/§4). Runs on EVERY PR (spec PR + implement PR):
-//   - a NEW test file may be authored only if every test in it is `.skip`'d (spec PR);
-//   - an EXISTING test file may change ONLY by removing `.skip` (implement PR).
-// implement can thus neither author active tests nor edit existing ones. Fail-closed (exit 1).
+//   - a NEW managed test file is a violation outside `devloop/spec/*` (#21: new tests come only
+//     through a spec PR; the content is never judged);
+//   - an EXISTING test file may change ONLY by removing `.skip` (implement PR);
+//   - every changed symlink must resolve to a regular file inside the repo (#25).
+// implement can thus neither author tests nor edit existing ones. Fail-closed (exit 1).
 //
 // SCOPE: the seam applies to the tests devloop MANAGES (those `spec-to-tests` derives from a
 // reviewed spec), not to every test file in the repo. The target repo declares them in
@@ -16,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAllowedTestEdit, isSpecBranch } from "../core/unskip.js";
-import { parseNulPaths } from "../core/diff-paths.js";
+import { checkSymlinks, rawDiff, SymlinkReadError, type DiffEntry } from "../core/symlinks.js";
 import { readTreeEntry, TreeEntryReadError, type TreeEntry } from "../core/tree-entry.js";
 import {
   MANAGED_TESTS_PATH,
@@ -74,28 +76,19 @@ const managedRaw = cfg.kind === "file" ? fromBase : fromWorktree;
 const managedSource = cfg.kind === "file" ? "base" : fromWorktree !== "" ? "worktree" : "default";
 const managedGlobs = parseManagedTestGlobs(managedRaw);
 
-// The changed paths: NUL-separated (-z: no quoting of non-ASCII/special characters) and without
-// rename detection (a rename shows BOTH the old and the new path, so the old one is judged as a
-// deletion). Unlike `git show` of an absent file, a failing diff (unresolvable base, ...) is NOT
-// "no test files": it fails closed with exit 1.
-const changedPaths = (): string[] => {
+// The changed entries: NUL-separated (-z: no quoting) and without rename detection (a rename shows
+// BOTH the old and the new path, so the old one is judged as a deletion). A failing diff
+// (unresolvable base, ...) is NOT "no test files": it fails closed with exit 1.
+const diffEntries = (): DiffEntry[] => {
   try {
-    const raw = execFileSync(
-      "git",
-      ["-C", repo, "diff", "--no-renames", "-z", "--name-only", `${base}...HEAD`],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 },
-    );
-    return parseNulPaths(raw);
+    return rawDiff(repo, base);
   } catch (e) {
-    const detail = String((e as { stderr?: unknown }).stderr ?? (e as Error).message ?? e).trim();
-    process.stderr.write(
-      `verify-unskip: cannot compute the changed paths against base "${base}" (git diff failed): ${detail}\n`,
-    );
-    process.exit(1);
+    return fail(`cannot compute the changed paths against base "${base}" (git diff failed): ${(e as Error).message}`);
   }
 };
 
-const testFiles = changedPaths().filter((f) => TEST_FILE.test(f));
+const entries = diffEntries();
+const testFiles = entries.map((e) => e.path).filter((f) => TEST_FILE.test(f));
 
 const changed = testFiles.filter((f) => isManagedTestPath(f, managedGlobs));
 const unmanaged = testFiles.filter((f) => !isManagedTestPath(f, managedGlobs));
@@ -131,19 +124,40 @@ for (const file of changed) {
     });
     continue;
   }
+  if (oldEntry.kind === "missing") {
+    // REQ-NEWTEST-1: a new managed test file is judged by its existence, never its content.
+    violations.push({
+      file,
+      reason:
+        "new managed test file outside a spec PR; new managed tests come only through a spec PR (devloop/spec/*)",
+    });
+    continue;
+  }
   const oldContent = contentOf(oldEntry); // "" if the file is new
   const newContent = contentOf(newEntry);
   if (!isAllowedTestEdit(oldContent, newContent)) {
     violations.push({
       file,
       reason:
-        oldContent === ""
-          ? "new test file contains an active (non-.skip) test (spec-PR tests must be skipped)"
-          : newContent === ""
+        newContent === ""
             ? "existing test file deleted or emptied (also when renamed away; implement must not remove tests)"
             : "existing test file changed beyond removing `.skip` (implement must not edit tests)",
     });
   }
+}
+
+// REQ-SYMLINK-*: every changed path whose HEAD entry is a symlink, independent of name and scope.
+let symlinks: { file: string; target: string }[] = [];
+try {
+  const r = checkSymlinks(repo, entries);
+  symlinks = r.symlinks;
+  // One violation per file: type (UNSKIPCONTENT-4) > NEWTEST-1 > SYMLINK-1.
+  const seen = new Set(violations.map((v) => v.file));
+  violations.push(...r.violations.filter((v) => !seen.has(v.file)));
+} catch (e) {
+  if (!(e instanceof SymlinkReadError)) throw e;
+  const links = entries.filter((x) => x.newMode === "120000").map((x) => x.path);
+  fail(`cannot read symlink entries/targets @ ${base}...HEAD (symlinks: ${links.join(", ")}): ${e.message}`);
 }
 
 const ok = violations.length === 0;
@@ -157,6 +171,7 @@ process.stdout.write(
       managedSource,
       checked: changed,
       unmanaged,
+      symlinks,
       violations,
     },
     null,

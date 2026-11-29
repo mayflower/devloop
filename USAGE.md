@@ -110,7 +110,11 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
    > ohne REQ-Tag und `.only`/`.todo`/`xit` bleiben verboten. So ist der grüne Pfad Wächter-Wissen,
    > nicht Folklore (`describe.skip` um aktive `it` trifft **beide** Wächter und ist tabu).
 8. **`verify-unskip`** als Required Check auf dem Implementierungs-PR wiren (im CI-Template enthalten) —
-   erzwingt, dass `implement` an Tests nur `.skip` entfernt.
+   erzwingt, dass `implement` an Tests nur `.skip` entfernt. **Neue verwaltete Testdateien** kommen nur
+   über den Spec-PR (`devloop/spec/*`); im Impl-PR sind sie eine Verletzung, unabhängig vom Inhalt.
+   **Symlinks** (jeder geänderte Pfad, nicht nur Testnamen) müssen auf eine **reguläre Datei im
+   Repo** zeigen — Verzeichnis-Links, fehlende oder externe Ziele, Wurzel und Link-Ketten sind
+   Verletzungen (vitest folgt Verzeichnis-Links in Bäume, die nie committet oder geprüft wurden).
    > **Umfang setzen (sonst Fehlalarm):** Die Naht gilt für die Pfade in
    > `.devloop/managed-tests.json`. Steht dort das Skeleton `["**"]`, gilt sie für **jede**
    > Testdatei im Repo — dann kann auch ein PR, der mit devloop nichts zu tun hat (ein
