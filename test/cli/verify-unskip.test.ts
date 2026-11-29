@@ -63,11 +63,11 @@ test("on a devloop/spec/* branch verify-unskip is a no-op pass — even when a t
 });
 
 test("spec PR: a NEW all-skipped test file is allowed (exit 0)", () => {
-  git("checkout", "-q", "-b", "spec");
+  git("checkout", "-q", "-b", "devloop/spec/b");
   writeFileSync(join(repo, "b.test.ts"), `import { test, expect } from "vitest";\ntest.skip("REQ-B-1 new", () => { expect(g()).toBe(1); });\n`);
   git("add", "-A");
   commit("spec PR: author new skipped test");
-  const r = run();
+  const r = run("devloop/spec/b");
   expect(r.status).toBe(0);
 });
 
