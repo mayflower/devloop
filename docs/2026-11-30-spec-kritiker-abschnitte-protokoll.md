@@ -3,7 +3,7 @@
 > devloop, Issue #43. Folge von #11 und `docs/2026-11-29-spec-kritiker-liste-protokoll.md`.
 > Das Protokoll ist vorregistriert: Material, Zerlegung, Prompts, Messgrößen und Schwellen stehen
 > fest, bevor der erste Kritiker läuft. Danach wird nichts mehr nachgeschärft.
-> Status: **abgenommen** (2026-11-30): Schwellen, Prompts und Mutantenliste.
+> Status: **abgeschlossen** (2026-11-30). Ergebnis: Abstand zu (g) nicht erfüllt, der Spec-Stopp bleibt.
 
 ## Frage
 
@@ -160,6 +160,65 @@ der Prüfliste-Lauf. Es gibt keine Nachschärf-Runden.
 - **Mehr Läufe heißt mehr Befunde.** Die Liste wird länger; Prüfaufwand und Fehlalarme fangen das.
 - **Dasselbe Material, ein Projekt, ein Autor, kleine Stichprobe** wie in den Vorgängern.
 - **Einordnung und Trefferurteil durch mich.** Tobias' Abnahme und Stichprobe sind die Gegenprobe.
+
+## Ergebnis (2026-11-30)
+
+**Läufe:**
+
+- Phase 1: 32 Zuordnungen und 32 Läufe der ganzen Spec (g).
+- Phase 2: 226 Vorwärts- und 501 Rückwärts-Läufe.
+- Alle mit Opus, blind, ohne Abbruch und ohne Wiederholung. 142 Läufe der Phase 2 lieferten keinen
+  Befund.
+
+**Befunde:** (e) 1.751, davon 644 `blocker`; (g) 269, davon 175 `blocker`.
+
+**Kosten:** Phase 1 8,2 Mio. Tokens, Phase 2 50,2 Mio. Tokens, zusammen **58,4 Mio.**. Geschätzt
+waren 10–12 Mio. bzw. nach der Abweichung ≈ 33 Mio. Den Agenten-Mehraufwand je Lauf (im Mittel
+≈ 69.000 Tokens in Phase 2) hatte ich mit 30.000–35.000 Tokens deutlich zu niedrig angesetzt.
+
+| Messgröße | (e) je Abschnitt | (g) ganze Spec | Schwelle für (e) | erfüllt |
+|---|---|---|---|---|
+| W-Treffer als `blocker` | 8 / 12 (67 %) | 7 / 12 (58 %) | ≥ 10 | nein |
+| W-Treffer in jeder Schwere | 10 / 12 | 8 / 12 | – | – |
+| Abstand zu (g) | +1 | – | ≥ +3 | nein |
+| Prüfaufwand der `blocker`-Liste Median / Maximum | 30,5 % / 36,8 % | 22,2 % / 72,0 % | ≤ 25 % / ≤ 40 % | nein (Median) |
+| `blocker` je Spec-Variante Median / Maximum | 19 / 34 | 5 / 10 | – | – |
+| Zuordnungsverlust (W mit Belegstelle) | 0 / 6 | – | – | – |
+
+Fehlalarme in den Kontrollen wurden nicht beurteilt, weil (e) schon an Treffern, Abstand und
+Prüfaufwand scheitert.
+
+**Entscheidung nach Protokoll:** Der Abstand zu (g) ist nicht erfüllt. Die Länge der Dokumente war
+nicht der Engpass. Der Spec-Stopp bleibt, die Linie „Kritiker am Spec-Eingang“ ruht.
+
+### W-Mutanten im Einzelnen
+
+| Spec | Op | Ziel | (e) | (g) |
+|---|---|---|---|---|
+| gerade-100 | O2 | G100-7 (dritte statt vierte) | `widerspruch/blocker` ✓ | `widerspruch/blocker` ✓ |
+| gerade-100 | O5 | CAT-6 neu | nur `nicht_verlangt/hinweis` („vom Issue nahegelegt“) | `nicht_verlangt/blocker` ✓ |
+| m1 | O1 | CORE-26 (letzte gilt) | `widerspruch/blocker` ✓ | `widerspruch/blocker` ✓ |
+| m1 | O5 | SCHEMA-6 neu | `nicht_verlangt/blocker` ✓ | `nicht_verlangt/blocker` ✓ |
+| m2 | O3 | EDIT-7 gestrichen | `luecke/blocker` ✓ (vorwärts und rückwärts) | `luecke/blocker` ✓ |
+| m2 | O5 | EDIT-21 neu | – (nur Detail-Hinweis zur Querung) | – |
+| m3a | O1 | EINK-2 (Querung statt Teil unbekannt) | `widerspruch/blocker` ✓ | `widerspruch/blocker` ✓ |
+| m3a | O2 | EINK-1 (Fehlmenge ≥ 2) | `widerspruch/blocker` ✓ | `widerspruch/blocker` ✓ |
+| m3a | O5 | SET-6 neu | `nicht_verlangt/blocker` ✓ | – |
+| m3b | O5 | API-18 neu | `nicht_verlangt/blocker` ✓ | nur `nicht_verlangt/hinweis` |
+| plan | O3 | SYM-5 gestrichen | – | – |
+| plan | O5 | LBL-11 neu | nur `nicht_verlangt/hinweis` | – |
+
+### Beobachtungen
+
+- **(g) war diesmal stärker als im Prüfliste-Lauf** (7 von 12 statt 6 von 14 als `blocker`). Die
+  Mutanten dieses Laufs widersprechen öfter einer konkreten Stelle. Ein Vergleich über die Läufe
+  hinweg trägt deshalb nichts; der Vergleich (e) gegen (g) auf denselben Mutanten schon.
+- **Die Zerlegung gewinnt nur bei hinzugefügten REQs (O5):** 3 von 6 als `blocker` gegenüber 2 von
+  6. Sie verliert aber gerade-100 O5, den (g) fand. Bei O1, O2 und O3 sind beide gleich.
+- **plan O3 (gestrichenes „Symbole im Code, keine Bilder“) fanden beide nicht**, obwohl die
+  Belegstelle (issue-36:16) in Primärquellen liegt und rückwärts geprüft wurde.
+- **Die Zerlegung vervielfacht das Rauschen:** im Median 19 `blocker` je Spec-Variante statt 5.
+  Damit liegt schon der Prüfaufwand über der Schwelle.
 
 ## Anhang A: Prompt Vorwärts (eingefroren 2026-11-30)
 
