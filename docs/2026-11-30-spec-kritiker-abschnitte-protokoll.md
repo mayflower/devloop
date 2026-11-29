@@ -3,7 +3,7 @@
 > devloop, Issue #43. Folge von #11 und `docs/2026-11-29-spec-kritiker-liste-protokoll.md`.
 > Das Protokoll ist vorregistriert: Material, Zerlegung, Prompts, Messgrößen und Schwellen stehen
 > fest, bevor der erste Kritiker läuft. Danach wird nichts mehr nachgeschärft.
-> Status: **Entwurf** (2026-11-30). Schwellen, Prompts und Mutantenliste nimmt Tobias ab.
+> Status: **Schwellen und Prompts abgenommen** (2026-11-30). Ausstehend: Abnahme der Mutantenliste (Anhang D).
 
 ## Frage
 
@@ -102,7 +102,7 @@ Für **(e)** (Vorwärts- und Rückwärtsbefunde zusammen) und für **(g)** (ganz
    Belegstelle aus Anhang D an die Einheit des Ziel-REQ hängt (bei O3: in den Umfang aufnimmt).
 7. **Kosten:** Tokens je Schritt, aus den Lauf-Metadaten.
 
-## Schwellen (Vorschlag, Tobias legt fest)
+## Schwellen (fest, abgenommen 2026-11-30)
 
 | Messgröße | Erfolg für (e) |
 |---|---|
@@ -145,7 +145,7 @@ der Prüfliste-Lauf. Es gibt keine Nachschärf-Runden.
 - **Dasselbe Material, ein Projekt, ein Autor, kleine Stichprobe** wie in den Vorgängern.
 - **Einordnung und Trefferurteil durch mich.** Tobias' Abnahme und Stichprobe sind die Gegenprobe.
 
-## Anhang A: Prompt Vorwärts (Entwurf)
+## Anhang A: Prompt Vorwärts (eingefroren 2026-11-30)
 
 ```text
 Du prüfst EINEN Abschnitt einer Spec, bevor auf ihrer Basis Tests und Code entstehen. Niemand
@@ -167,7 +167,7 @@ Abschnitt fehlt.
 Stil/Testbarkeit und Ausgabeformat: wortgleich mit Anhang A des Prüfliste-Protokolls.]
 ```
 
-## Anhang B: Prompt Zuordnung (Entwurf)
+## Anhang B: Prompt Zuordnung (eingefroren 2026-11-30)
 
 ```text
 Du ordnest zu, du urteilst nicht. Lies die Grundlage <GRUNDLAGE>/ vollständig und die Spec
@@ -183,7 +183,7 @@ Ob die Spec richtig ist, ist nicht deine Frage.
 Ausgabe (JSON): {"einheiten": {"<Einheit>": ["datei:von-bis", …]}, "umfang": ["<Grundlagen-Einheit>", …]}
 ```
 
-## Anhang C: Prompt Rückwärts (Entwurf)
+## Anhang C: Prompt Rückwärts (eingefroren 2026-11-30)
 
 ```text
 Du prüfst, ob eine Spec einen Abschnitt ihrer Grundlage vollständig abdeckt.
