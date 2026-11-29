@@ -3,7 +3,7 @@
 > devloop, Issue #43. Folge von #11 und `docs/2026-11-29-spec-kritiker-liste-protokoll.md`.
 > Das Protokoll ist vorregistriert: Material, Zerlegung, Prompts, Messgrößen und Schwellen stehen
 > fest, bevor der erste Kritiker läuft. Danach wird nichts mehr nachgeschärft.
-> Status: **Schwellen und Prompts abgenommen** (2026-11-30). Ausstehend: Abnahme der Mutantenliste (Anhang D).
+> Status: **abgenommen** (2026-11-30): Schwellen, Prompts und Mutantenliste.
 
 ## Frage
 
@@ -205,7 +205,7 @@ Melde nur:
 wortgleich mit Anhang A des Prüfliste-Protokolls.]
 ```
 
-## Anhang D: Mutantenliste mit Einordnung (Entwurf, zur Abnahme)
+## Anhang D: Mutantenliste mit Einordnung (eingefroren 2026-11-30)
 
 - **Auswahl:** `auswahl3.py` (Seed `<spec>:<op>:3`; ausgeschlossen sind die Ziel-REQs aus #11 und
   aus dem Prüfliste-Experiment, je Spec 6–8, sowie deren O5-Abschnitte). Formuliert hat Sonnet,
