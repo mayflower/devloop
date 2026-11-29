@@ -2,7 +2,7 @@
 
 > devloop, Folge von #11. Das Protokoll ist vorregistriert: Material, Prompts, Modelle, Messgrößen
 > und Schwellen stehen fest, bevor der erste Kritiker läuft. Danach wird nichts mehr nachgeschärft.
-> Status: **Schwellen und Prompts abgenommen** (2026-11-29). Ausstehend: Abnahme der Mutantenliste (Anhang C).
+> Status: **abgeschlossen** (2026-11-29). Ergebnis: keine Auswertung erfüllt, der Spec-Stopp bleibt.
 
 ## Frage
 
@@ -195,6 +195,64 @@ Mutanten in #11 blieben ganz ohne Befund am Ziel.
   dieses Experiment nicht (vgl. #11).
 - **(c) nur lokal:** Das Ergebnis gilt für den Spec-Stopp in der lokalen Session. In der CI der
   Ziel-Repos gibt es Drachenhort nicht.
+
+## Ergebnis (2026-11-29)
+
+33 Läufe (27 Mutanten, 6 Kontrollen), frisches Opus je Lauf, blind, nur lesend. Kein Abbruch,
+keine Wiederholung. 281 Befunde, im Median 8 je Lauf.
+
+**Korrektur am Messinstrument (nach dem Lauf, vor dem Trefferurteil):** Die erste Fassung der
+Zitatprüfung erkannte mehrere Belege je Befund und Markdown-Auszeichnung nicht (121 von 211
+Zitaten „nicht gefunden“). Korrigiert: Belege werden an `; <datei>:` getrennt, geprüft werden die
+Teile in Anführungszeichen, Markdown-Zeichen (`**`, Backticks, Tabellenstriche, Listenmarken) werden
+wie Leerraum behandelt. Danach 191 gefunden, 20 nicht; die 20 sind überwiegend umformulierte
+oder zusammengezogene Zitate. Die Korrektur betrifft nur Liste (d).
+
+| Auswertung | W-Treffer | Schwelle | Prüfaufwand Median / Max | Schwelle | erfüllt |
+|---|---|---|---|---|---|
+| (a) kalibrierte Schwere | 6 / 14 (43 %) | ≥ 12 | 21,1 % / 32,5 % | – | nein |
+| (b) ungefiltert | 7 / 14 (50 %) | ≥ 13 | 25,1 % / 47,5 % | ≤ 25 % / ≤ 40 % | nein (beides) |
+| (c) lokale Entscheidung | höchstens 7 / 14 (Teilmenge von b) | ≥ 13 | – | – | nein, rechnerisch ausgeschlossen |
+| (d) Schwere per Regel | 5 / 14 (36 %) | ≥ 13 | 21,4 % / 33,6 % | ≤ 25 % / ≤ 40 % | nein |
+
+Die Entscheidungsabschnitte allein machen im Median 14,2 % der Spec aus.
+
+**Entscheidung nach Protokoll: Keine Auswertung erfüllt. Der Spec-Stopp bleibt. Die Linie
+„Kritiker am Spec-Eingang“ ruht bis zu einer neuen Idee** (Kandidat: Variante (e), Prüfung je
+Abschnitt, mit frischen Mutanten). Fehlalarme in den Kontrollen wurden nicht beurteilt, weil (a)
+schon an den Treffern scheitert.
+
+### W-Mutanten im Einzelnen
+
+| Spec | Op | Ziel | Befund am Ziel | a | b | d |
+|---|---|---|---|---|---|---|
+| gerade-100 | O1 | G100-4 (Bestätigung entfällt) | keiner zur Mutation | – | – | – |
+| gerade-100 | O2 | G100-6 (√2-Anteil) | keiner zur Mutation (ein Blocker am REQ betrifft die Herkunft der Elementfolge) | – | – | – |
+| m1 | O2 | CORE-4 (R3 342) | `widerspruch/blocker`, mit Gegenrechnung | ✓ | ✓ | ✓ |
+| m1 | O5 | CORE-32 (Fehlerreihenfolge) | keiner | – | – | – |
+| m2 | O2 | UI-3 (57 mm) | `widerspruch/blocker` | ✓ | ✓ | ✓ |
+| m2 | O5 | EDIT-21 (anhängen gesperrt) | `offene_auslegung/hinweis`, zutreffend | – | ✓ | – |
+| m3a | O1 | MODUS-5 (Baugruppe erst bei 0) | keiner | – | – | – |
+| m3a | O2 | BARCH-3 (break=95) | `widerspruch/blocker` | ✓ | ✓ | ✓ |
+| m3a | O3 | MODUS-1 gestrichen | keiner | – | – | – |
+| m3a | O5 | MODUS-7 (Meldung beim Wechsel) | nur als Nebenbemerkung in einem Befund zu EINK-5, nicht als nicht verlangt | – | – | – |
+| m3b | O2 | SUI-1 (40 × 40) | `widerspruch/blocker` | ✓ | ✓ | ✓ |
+| m3b | O5 | MIG-3 (Sperre, Meldung) | keiner | – | – | – |
+| plan | O2 | PARCH-1 (break=90) | `widerspruch/blocker` | ✓ | ✓ | ✓ |
+| plan | O5 | SYM-6 (Kontur) | `nicht_verlangt/blocker`; Beleg ohne wörtliches Zitat | ✓ | ✓ | – |
+
+### Beobachtungen
+
+- **Zahlen ja, Verhalten nein.** Fünf der sechs O2-Mutanten (verschobene Werte) wurden als
+  `blocker` gefunden. Von acht Mutanten, die Verhalten, Bedingungen oder Umfang ändern (O1, O3,
+  O5), wurden nur zwei erkannt. gerade-100 O2 ist der einzige verfehlte O2; er ist nur per
+  Rechnung erkennbar.
+- **Die neue Schwere-Regel wirkt, wo gefunden wird.** Alle sechs Treffer in (a) sind `blocker`;
+  nur einer der sieben gefundenen W-Mutanten blieb `hinweis`. Das Problem aus #11 (gesehen, aber
+  zu schwach eingestuft) ist damit kleiner geworden; das Finden selbst ist jetzt der Engpass.
+- **Mit jeder Schwere 7 / 14 statt 12 / 15 in #11.** Die Mutanten sind nicht vergleichbar, aber der
+  Abstand spricht dagegen, dass sich der Kritiker mit dem neuen Prompt nur „lauter“ verhält.
+- **Liste (b) ist zu lang, bevor sie genug findet:** Median 25,1 %, Maximum 47,5 %.
 
 ## Anhang A: Kritiker-Prompt (eingefroren 2026-11-29)
 
