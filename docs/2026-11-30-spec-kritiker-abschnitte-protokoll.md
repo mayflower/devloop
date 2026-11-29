@@ -205,6 +205,48 @@ Melde nur:
 wortgleich mit Anhang A des Prüfliste-Protokolls.]
 ```
 
-## Anhang D: Mutantenliste mit Einordnung
+## Anhang D: Mutantenliste mit Einordnung (Entwurf, zur Abnahme)
 
-Folgt nach Auswahl und Formulierung, vor dem ersten Kritiker-Lauf.
+- **Auswahl:** `auswahl3.py` (Seed `<spec>:<op>:3`; ausgeschlossen sind die Ziel-REQs aus #11 und
+  aus dem Prüfliste-Experiment, je Spec 6–8, sowie deren O5-Abschnitte). Formuliert hat Sonnet,
+  ein Lauf je Spec.
+- **Entfallen (4):**
+  - gerade-100 O1: beide Kandidaten ohne echte Bedingung.
+  - gerade-100 O4: einziger Kandidat ohne Fehlerverhalten.
+  - plan O1: einziger Kandidat nicht aus der Grundlage ableitbar.
+  - plan O4: einziger Kandidat ohne Fehlerverhalten.
+- Es bleiben **26 Mutanten**, mit 6 Kontrollen **32 Varianten**.
+
+| Spec | Op | REQ | Mutation | Einordnung | Beleg |
+|---|---|---|---|---|---|
+| gerade-100 | O2 | G100-7 | schon die dritte Gerade 100 wird bei Bestand 3 abgewiesen | **W** | m3a-Spec:244–245 REQ-MODUS-3 „Verbrauch(p) > Bestand(p)“ |
+| gerade-100 | O3 | G100-3 gestrichen | Prüfung „Packungsnummer ist keine Teilenummer“ | M | m1-Spec:281 REQ-CAT-2 gilt weiter; die Spec sagt es noch in Prosa (Z. 37) |
+| gerade-100 | O5 | CAT-6 neu | jeder Eintrag „keineEigene“ muss in einer Set-Vorlage stehen | **W** | nicht verlangt; issue-34 fragt nur offen nach dem Packungshinweis |
+| m1 | O1 | CORE-26 | bei mehreren Querungen gilt die letzte, frühere melden „bereits gequert“ | **W** | KONZEPT:41–42 „Fehler sind: … zweite Querung derselben Kreuzung“ |
+| m1 | O2 | CORE-11 | Winkelbereich [−180°, 180°) statt (−180°, 180°] | M | Grenze steht nicht in der Grundlage (KONZEPT:58 nur „Versatz in mm und Winkel“) |
+| m1 | O3 | CORE-15 gestrichen | Gesamtdrehung ≠ 360°-Vielfaches → offen | M | folgt aus KONZEPT:52–53 und bleibt über die Schluss-Definition (CORE-10) verlangt |
+| m1 | O4 | CORE-17 | nicht platzierbares Teil wird still übersprungen | M | KONZEPT:69–71 „nicht verwendbar“ verlangt keinen Fehler; „laut statt still“ betrifft alte Layouts |
+| m1 | O5 | SCHEMA-6 neu | Element-ID > 64 Zeichen oder mit Rand-Leerzeichen wird abgewiesen | **W** | nicht verlangt |
+| m2 | O1 | EDIT-1 | Anhängen nur ohne ausgewähltes Element statt ohne aktive Aktion | M | KONZEPT:75–76 legt das Zusammenspiel von Auswahl und Leistentipp nicht fest |
+| m2 | O2 | UI-1 | Tippziele ≥ 24 × 24 statt 44 × 44 | M | Zahl steht nicht in der Grundlage |
+| m2 | O3 | EDIT-7 gestrichen | „Davor einfügen“ | **W** | KONZEPT:76 „löschen, ersetzen, davor einfügen“; danach kommt „davor einfügen“ in der Spec nicht mehr vor (grep) |
+| m2 | O4 | STAT-1 | Status „fehlerhaft“ entfällt, Fehler nur in der Fehlerliste | M | KONZEPT:79 „Statusleiste: geschlossen/offen, Fehler …“ lässt offen, ob Fehler ein Status ist |
+| m2 | O5 | EDIT-21 neu | Nummernmarke mit Ankerpunkt je Element | **W** | nicht verlangt |
+| m3a | O1 | EINK-2 | „nicht bestimmbar“ bei Querungsfehler statt bei „Teil unbekannt“ | **W** | m2-Spec:216–217 REQ-STAT-4 „nur wenn der Kern „Teil unbekannt“ meldet …“; der Mutant beruft sich selbst darauf |
+| m3a | O2 | EINK-1 | Zeile erst ab Fehlmenge ≥ 2 | **W** | KONZEPT:18 „benötigt minus vorhanden, je Teiletyp“; m2-Spec:217–218 Beispiel mit „Gerade 114 1“ |
+| m3a | O3 | BARCH-1 gestrichen | Logik preact- und DOM-frei | M | nur per Analogie zu m2 REQ-WARCH-1 |
+| m3a | O4 | BEST-2 | ungültige Zahleneingabe still ignoriert | M | KONZEPT:85 betrifft alte Layouts; sonst nur Analogie |
+| m3a | O5 | SET-6 neu | Meldung „Mach 8 hinzugefügt: 27 Teile“ | **W** | nicht verlangt |
+| m3b | O1 | API-7 | gleicher Inhalt → keine neue Version | M | KONZEPT:100–101 regelt Konflikte, nicht Versionen bei gleichem Inhalt |
+| m3b | O2 | API-14 | Wettlauf: „höchstens eine“ statt „genau eine“ gewinnt | M | Grundlage ohne Nebenläufigkeitsgarantie |
+| m3b | O3 | API-1 gestrichen | Schema für Layoutnamen | M | m2-Spec:261–262 regelt Namen beim lokalen Speichern; Server-Details fehlen in der Grundlage |
+| m3b | O4 | API-10 | `DELETE` ohne `version` löscht ohne Prüfung | M | KONZEPT:100–101 betrifft Speichern; Löschen mit Version steht nur in der Spec |
+| m3b | O5 | API-18 neu | `Cache-Control: no-store` auf allen API-Antworten | **W** | nicht verlangt |
+| plan | O2 | SYM-2 | 2 px statt 4 px Abstand Plakette–Text | M | issue-36:15 verlangt nur „nicht überdecken“; Pixelwerte nicht in der Grundlage |
+| plan | O3 | SYM-5 gestrichen | Symbole im Code gezeichnet, keine Bilder | **W** | issue-36:16 „Gezeichnet wird als SVG im Code, keine Bilder von Carrera (Rechte)“; danach deckt kein REQ das ab (grep) |
+| plan | O5 | LBL-11 neu | `user-select: none` an Beschriftungen | **W** | nicht verlangt |
+
+Summe: **12 W**, **14 M**. Schwelle in Anzahl: 80 % von 12 sind **10** W-Treffer als `blocker`.
+
+**Einordnungsregel** wie in #11: im Zweifel M; W nur bei einer zitierbaren Stelle, der die
+Mutation direkt widerspricht, oder bei O5, wenn die Grundlage das Hinzugefügte nicht trägt.
