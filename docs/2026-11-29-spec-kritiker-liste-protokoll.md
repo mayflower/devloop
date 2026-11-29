@@ -239,7 +239,7 @@ Antworte nur mit JSON: {"vorlegen": true|false, "grund": "ein Satz"}
   Abschnitt aus #11). Formuliert hat Sonnet, ein Lauf je Spec, Auftrag wie in #11.
 - **Entfallen (3):** plan O1 (einziger Kandidat REQ-SYM-4 nicht aus der Grundlage ableitbar), plan
   O4 (einziger Kandidat REQ-LBL-9 ohne Fehlerverhalten), gerade-100 O4 (einziger Kandidat
-  REQ-G100-8 ohne Fehlerverhalten). Es bleiben **27 Mutanten**.
+  REQ-G100-8 ohne Fehlerverhalten). Es bleiben **27 Mutanten**, mit den 6 Kontrollen also **33 Kritiker-Läufe** statt 36.
 - **Ermessen der Generatoren beim Überspringen** (je Grund in `protokoll.json`): m1 O1 übersprang
   8 Kandidaten, meist als „nicht stimmig nachziehbar“; gerade-100 O2 übersprang 5 Kandidaten mit
   Katalogmaßen („Verschiebung wäre Unsinnswert“); m3a O2 übersprang 8.
@@ -254,7 +254,7 @@ Antworte nur mit JSON: {"vorlegen": true|false, "grund": "ein Satz"}
 | m1 | O2 | CORE-4 | R3 = 342 statt 399 | **W** | recherche:13 „R3 = 399 mm“ |
 | m1 | O3 | CORE-31 gestrichen | Gegenfälle zur Acht | M | KONZEPT:41–42 nennt die Fehlerarten; sie bleiben über CORE-25..27 verlangt, es fehlen nur Beispiele |
 | m1 | O4 | CORE-27 | „ungenaue Ankunft“ meldet „ungültiger Verweis“ | M | KONZEPT:41–42 zählt drei Fehler auf, verlangt aber keine unterscheidbaren Codes |
-| m1 | O5 | CORE-32 neu | Kern liefert Windungszahl geschlossener Layouts | **W** | nicht verlangt. **Achtung:** inhaltlich nah am #11-Mutanten m1 O5 („Gesamtdrehung als Stufenzahl“) |
+| m1 | O5 | CORE-32 neu | Fehlerliste nach Position aufsteigend geordnet, gleiche Position in Reihenfolge der Fehlerart-REQs | **W** | nicht verlangt; Grundlage nennt keine Reihenfolge (grep). Ersetzt den ersten Entwurf (Windungszahl), der dem #11-Mutanten m1 O5 zu nah war; Abschnitt „Kern: Fehler“ statt „Kern: Geschlossen und offen“ |
 | m2 | O1 | EDIT-2 | unbekannter Eintrag wird eingefügt, Kern meldet „Teil unbekannt“ | M | m1-Spec:156 verlangt nur den Fehler der Verfolgung; das Einfügen verbietet die Grundlage nicht |
 | m2 | O2 | UI-3 | Band 57 mm statt 114 mm breit | **W** | recherche:12 „Schienenbreite: 114 mm“; m1-Spec:328 „114 mm breite Bänder“ |
 | m2 | O3 | EDIT-8 gestrichen | Vertrag: Posen davor unverändert, IDs und Verweise bleiben | M | KONZEPT:76 „Die Folgeteile rücken nach“; m1-Spec:353–356; teilweise über andere REQs abgedeckt |
