@@ -136,6 +136,9 @@ Für jede Auswertung X ∈ {a, b, c}:
    - Zähler: Zeilen der Entscheidungsabschnitte plus die Zeilen aller REQ-Blöcke bzw. Abschnitte,
      auf die ein Listeneintrag zeigt (vereinigt, jede Zeile einmal);
    - Nenner: Gesamtzeilen der Spec-Variante;
+   - Entscheidungsabschnitte sind die `##`-Abschnitte, deren Überschrift „Entscheidung“, „Zur Abnahme“,
+     „Offene Fragen“ oder „Empfehlungen zu“ enthält (vor dem Lauf festgelegt, 2026-11-29);
+   - ein Listeneintrag ohne zuordenbares REQ oder Abschnitt wird getrennt gezählt und berichtet;
    - berichtet werden Median und Maximum über alle 36 Varianten, getrennt auch für die 6
      Kontrollen;
    - dazu die Zahl der Listeneinträge (Median und Maximum).
