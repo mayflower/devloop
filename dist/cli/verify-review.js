@@ -3,16 +3,12 @@
 // and (2) the diff does not touch the protected set (gate-tamper alarm). Fails closed.
 //
 // stdin JSON: { reviews, prAuthor, headSha, botLogins?, humanReviewers?, diffPaths?, protectedGlobs?,
-//   tier?, headRef?, baseRef?, repo?, prBody?, specPath? }
+//   tier?, headRef?, baseRef?, repo? }
 // Spec-Aenderungen (REQ-SPECGATE-*) umgehen die T0/T1-Abkuerzung nicht und verlangen Basis-CODEOWNERS-Deckung.
 // Mit baseRef kommen protectedGlobs und botLogins aus der Basis (Rueckfall: Arbeitsbaum, dann stdin;
 // REQ-CFGBASE-2..4), und Config-Aenderungen (.devloop/**, tier-map) verhalten sich wie Spec-Aenderungen
 // (REQ-CFGBASE-5/6), ausser bei Erstaufnahme. Mit baseRef gilt zusaetzlich das CODEOWNERS-Gate
 // (REQ-COBASE-1..4): T2/T3-Diff-Pfade nach Basis-tier-map muessen von der Basis-CODEOWNERS gedeckt sein.
-// Spec-PR (devloop/spec/*, #46): eine Approval wird nur verlangt, wenn die Spec ein REQ aendert/streicht oder einen
-// Sicherheitspfad trifft (spec-review-need, REQ-SPECGATE-10) oder der prBody die Marke devloop:decision-open traegt;
-// sonst zaehlt das Tier. Impl-PR mit Spec-Pfad im Diff: unveraendert (REQ-SPECGATE-11). REQ-SICHER-2: Impl-PR
-// devloop/<slug> auf Sicherheitspfaden, dessen Messdatei in der Basis "stopp":"keiner" sagt, braucht eine Approval.
 // reviews come from `gh api repos/{owner}/{repo}/pulls/{n}/reviews`.
 import { evaluateApproval } from "../core/review.js";
 import { touchesProtectedSet } from "../core/protected-set.js";
@@ -20,26 +16,7 @@ import { isSpecChange, readBaseCodeowners, specGlobs, specPaths, uncoveredByCode
 import { BOT_LOGINS_PATH, PROTECTED_GLOBS_PATH, configPaths, isInitialAdoption, readConfigList, } from "../core/config-change.js";
 import { readBaseTierMap } from "../core/tier-map.js";
 import { deriveTier } from "../core/tier.js";
-import { isSpecBranch } from "../core/unskip.js";
-import { readSecurityGlobs, securityHitsOf, specReviewNeed } from "../core/spec-review-need.js";
-import { readBaseStopp } from "../core/spec-kritik.js";
 import { readStdin } from "./_stdin.js";
-export const DECISION_OPEN_MARKER = "devloop:decision-open";
-// Several spec files in one PR: the human is needed if ANY of them needs one.
-function mergeNeeds(needs) {
-    const rank = { base: 0, default: 1, invalid: 2 };
-    return {
-        reqChanged: needs.some((n) => n.reqChanged),
-        securityPath: needs.some((n) => n.securityPath),
-        securityHits: [...new Set(needs.flatMap((n) => n.securityHits))],
-        delta: {
-            added: needs.flatMap((n) => n.delta.added),
-            changed: needs.flatMap((n) => n.delta.changed),
-            removed: needs.flatMap((n) => n.delta.removed),
-        },
-        globsSource: needs.reduce((w, n) => (rank[n.globsSource] > rank[w] ? n.globsSource : w), needs[0].globsSource),
-    };
-}
 function fail(reason) {
     process.stdout.write(JSON.stringify({ ok: false, reason }) + "\n");
     process.exit(1);
@@ -84,10 +61,6 @@ catch (e) {
 }
 const diffPaths = req.diffPaths ?? [];
 const specChange = isSpecChange(req.headRef, diffPaths, globs);
-const specBranch = req.headRef !== undefined && isSpecBranch(req.headRef);
-// Spec-/Messdaten, die in jede Ausgabe wandern; und: erzwingt die Spec-Regel eine Approval (kein T0/T1-Abkuerzen)?
-let specNeedOut;
-let specForcesApproval = false;
 if (specChange) {
     const paths = specPaths(diffPaths, globs);
     if (paths.length === 0) {
@@ -110,39 +83,7 @@ if (specChange) {
         fail(`spec-unguarded: Spec-Pfade ohne CODEOWNERS-Deckung in der Basis ${req.baseRef}` +
             `${owners === null ? " (keine CODEOWNERS gefunden)" : ""}: ${uncovered.join(", ")}`);
     }
-    if (!specBranch) {
-        // Impl-PR mit Spec-Pfad im Diff: unveraendert REQ-SPECGATE-1..4 (REQ-SPECGATE-11).
-        specForcesApproval = true;
-    }
-    else {
-        // Spec-PR: Approval nur bei REQ-Aenderung/-Streichung, Sicherheitspfad oder offener Entscheidung (REQ-SPECGATE-10).
-        try {
-            specNeedOut = mergeNeeds((req.specPath ? [req.specPath] : paths).map((specPath) => specReviewNeed({ repo, baseRef: req.baseRef, specPath, diffPaths })));
-        }
-        catch (e) {
-            fail(`spec-review-need-failed: ${e.message}`);
-        }
-        const decisionOpen = typeof req.prBody === "string" && req.prBody.includes(DECISION_OPEN_MARKER);
-        specForcesApproval = specNeedOut.reqChanged || specNeedOut.securityPath || decisionOpen;
-    }
 }
-// 1b'. REQ-SICHER-2: Impl-PR (devloop/<slug>) auf Sicherheitspfaden, dessen Spec ohne Menschen gemergt wurde
-// (Messdatei der BASIS: stopp "keiner"), braucht eine Approval, unabhaengig vom Tier. Fehlt die Datei: keine
-// Zusatzpflicht. Ungueltig (nur wenn ein Sicherheitspfad getroffen ist): fail-closed.
-if (req.baseRef && req.headRef?.startsWith("devloop/") && !specBranch) {
-    const slug = req.headRef.slice("devloop/".length);
-    const sg = readSecurityGlobs(repo, req.baseRef);
-    if (sg.source === "invalid" || securityHitsOf(diffPaths, sg.globs).length > 0) {
-        try {
-            if (slug !== "" && readBaseStopp(repo, req.baseRef, slug) === "keiner")
-                specForcesApproval = true;
-        }
-        catch (e) {
-            fail(`spec-kritik-invalid: ${e.message}`);
-        }
-    }
-}
-const extra = specNeedOut ? { specReviewNeed: specNeedOut } : {};
 // 1c. Config-Aenderung (REQ-CFGBASE-5/6): kein Abkuerzen, Basis-CODEOWNERS muessen die Pfade decken.
 // Erstaufnahme (Basis ohne jeden Config-Pfad) ist ausgenommen: es gibt nichts zu schuetzen.
 let configChange = false;
@@ -215,13 +156,13 @@ if (req.baseRef) {
 // T2/T3 merge block is branch protection's required CODEOWNER review on the high-tier paths;
 // this check additionally validates a present approval (human, on HEAD) and the protected set.
 const tier = req.tier ?? "T3";
-if (!specForcesApproval && !configChange && (tier === "T0" || tier === "T1")) {
-    process.stdout.write(JSON.stringify({ ok: true, tier, note: "tier T0/T1: no approval required (§9)", ...extra }) + "\n");
+if (!specChange && !configChange && (tier === "T0" || tier === "T1")) {
+    process.stdout.write(JSON.stringify({ ok: true, tier, note: "tier T0/T1: no approval required (§9)" }) + "\n");
     process.exit(0);
 }
 const status = evaluateApproval(reviews, approvalCtx);
 if (status === "ok") {
-    process.stdout.write(JSON.stringify({ ok: true, ...extra }) + "\n");
+    process.stdout.write(JSON.stringify({ ok: true }) + "\n");
     process.exit(0);
 }
 // No approval YET (nobody has approved) — non-blocking PENDING. The authoritative "must be
@@ -234,7 +175,6 @@ if (!anyApproved) {
         ok: true,
         pending: true,
         note: "awaiting human CODEOWNER review (enforced by branch protection)",
-        ...extra,
     }) + "\n");
     process.exit(0);
 }

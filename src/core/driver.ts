@@ -2,31 +2,27 @@
 // PURE function: given the current state, return the next action. The Slash-Command is
 // merely its executor; the safety-relevant invariants live HERE and are unit-tested.
 //
-// Flow (spec-PR-first, surfaced by the Obol pilot): the spec + its (skipped) tests are
-// reviewed as their own PR BEFORE any code, so a spec stop has a real reviewable HEAD (anchor b)
-// and the artifact handoff runs via merge-to-main -> pull:
-//   specify -> spec-critic (back-edge to specify, max 2) -> spec-to-tests(skipped) -> OPEN_SPEC_PR
-//   -> [human stop only if needed, see invariant 2] -> MERGE_SPEC_PR
-//   -> implement (unskip + code) -> gates -> critic -> merge.
+// Flow (#46, Fassung 2: local chain, ONE PR at the end). Nothing is pushed and no PR is opened
+// before the chain is done; the human's review of the single end-PR is the acceptance:
+//   specify -> spec-critic (back-edge to specify, max 2) -> spec-to-tests(skipped) -> [spec-to-twin]
+//   -> implement (unskip + code, local commits) -> gates (local, advisory) -> critic (-> smoke)
+//   -> VERIFY_SEAM (local test<->code seam) -> OPEN_PR (devloop/spec/<slug>) -> merge-review / t3-merge.
 //
-// Invariants proven by driver.test.ts (1:1 with the §8 Definition of Done):
+// Invariants proven by driver.test.ts:
 //   1. Guardians missing  -> REFUSE_GUARDIANS (no path loops without the guardians).
-//   2. (#46, REQ-SPECKRIT/ENTSCHEID) The spec stop is CONDITIONAL, never skippable when it applies.
-//      A human is required in spec-pr-open when: the spec critic did not run (fail-closed), a REQ
-//      was changed/removed or a security path is touched (specNeedsHuman), more than 5 open
-//      decisions remain, or specNeedsHuman is missing (fail-closed) -> "spec-review". 1..5 open
-//      decisions -> "decision" (only the questions). Otherwise MERGE_SPEC_PR without a human.
-//   3. T3-merge stop is not skippable; T0/T1 auto-merge at green.
+//   2. (#46) Local human stops: "decision" (1..5 open product decisions) and "spec-review" (more than
+//      5 open decisions, or no valid spec-critic verdict after one retry). Answered in the chat; the
+//      executor sets humanApprovals afterwards. Not a CI gate: the end-PR review backs the chain.
+//   3. After OPEN_PR EVERY tier stops at merge-review (T3: t3-merge). No auto-merge: the PR carries a spec change.
 //   4. The driver NEVER produces an artifact inline — SPAWN_STATION is the only producer.
 //   5. The back-edge feedback is a defect SIGNAL, never a solution (type-enforced).
-//   6. T3's irreversible step stays human-gated (the auto-loop runs only on reversible
-//      pre-stages; merge is the t3-merge stop).
-//   7. (REQ-BIND-5) No path to merge-pending / DONE without a DERIVED "accepted" of a
-//      "completed" critic round: MARK_READY (draft -> ready, which arms auto-merge) only comes
-//      from critiqued + completed + accepted; merge-pending without ready === true goes back to
-//      the critic; a not-run critic is retried once, then ESCALATE (never read as "no findings").
+//   6. T3's irreversible step stays human-gated (t3-merge).
+//   7. (REQ-LOKAL-1/3, REQ-PR-1) No action before the end of the chain pushes or opens a PR: OPEN_PR only
+//      comes from "critiqued" with an accepted "completed" critic round, a passed smoke (where the tier
+//      opted in) and a local seam check with status "ok". A seam violation/error is a defect signal (RE_GEN).
+//      A not-run critic is retried once, then ESCALATE (never read as "no findings").
 //   8. (REQ-SMOKE-1..4) Where the repo opts a tier into the smoke station (.devloop smoke.tiers),
-//      MARK_READY additionally requires a DERIVED smoke result "passed" or "not-applicable" —
+//      OPEN_PR additionally requires a DERIVED smoke result "passed" or "not-applicable" —
 //      produced by the smoke-verdict CLI, never by the station's own label. "failed" is a defect
 //      signal (back-edge), "not-run" is retried once, then ESCALATE. Tiers not opted in: unchanged.
 
@@ -36,27 +32,25 @@ import { nextLoopDecision, type LoopState, type LoopParams } from "./loop.js";
 
 export type Station = "specify" | "spec-critic" | "spec-to-tests" | "spec-to-twin" | "implement" | "critic" | "smoke";
 
-export type Phase =
-  | "init"
-  | "specified"
-  | "tests-written"
-  | "twin-written"
-  | "spec-pr-open"
-  | "spec-merged"
-  | "implemented"
-  | "gated"
-  | "critiqued"
-  | "merge-pending";
-
+export const PHASES = [
+  "init",
+  "specified",
+  "tests-written",
+  "twin-written",
+  "implemented",
+  "gated",
+  "critiqued",
+  "pr-open",
+] as const;
+export type Phase = (typeof PHASES)[number];
 export type Action =
   | { kind: "REFUSE_GUARDIANS"; missing: string[] }
   | { kind: "SPAWN_STATION"; station: Station }
-  | { kind: "OPEN_SPEC_PR" } // open the spec + skipped-tests PR for the spec-review stop
-  | { kind: "MERGE_SPEC_PR" } // spec approved -> merge it to main; implement builds on main
-  | { kind: "RUN_GATES" }
+  | { kind: "VERIFY_SEAM" } // local: verify-unskip <repo> <testsCommit> devloop/<slug>
+  | { kind: "OPEN_PR" } // push devloop/spec/<slug> and open the ONE end-PR (or push to the open one)
+  | { kind: "RUN_GATES" } // local + advisory until pr-open; CI is authoritative afterwards
   | { kind: "STOP_FOR_HUMAN"; stop: Stop }
-  | { kind: "MARK_READY" } // critic accepted -> `gh pr ready` (arms the T0/T1 auto-merge)
-  | { kind: "RE_GEN"; feedback: "defect-signal"; freshContext: boolean; markDraft?: boolean }
+  | { kind: "RE_GEN"; feedback: "defect-signal"; freshContext: boolean }
   | { kind: "ESCALATE"; reason: string }
   | { kind: "DONE" };
 
@@ -76,7 +70,13 @@ export interface DriverState {
   critic?:
     | { status: "completed"; verdict: "accepted" | "rejected"; retried: boolean }
     | { status: "not-run"; retried: boolean };
-  ready?: boolean; // the impl PR is marked ready for review (not draft)
+  // The end-PR is open (OPEN_PR then means: push the new commits to it). Set by the executor.
+  prOpen?: boolean;
+  // Commit in which spec-to-tests wrote the tests (REQ-LOKAL-2); the seam check compares against it.
+  testsCommit?: string;
+  // Result of VERIFY_SEAM (verify-unskip <repo> <testsCommit> devloop/<slug>), set by the executor,
+  // cleared on every RE_GEN (new code -> new evidence).
+  seam?: { status: "ok" } | { status: "violation" | "error"; detail: string };
   // Optional smoke station (REQ-SMOKE): tiers the target repo opts in via .devloop/config.json
   // `smoke.tiers` (default: none -> chain unchanged). Runs after an accepted critic round, before
   // MARK_READY, against a LOCAL stack — it observes the effect on the real consumer path.
@@ -88,12 +88,11 @@ export interface DriverState {
     | { status: "not-run"; retried: boolean };
   // Result of the spec critic (#46), DERIVED by the spec-critic-verdict CLI from the raw output.
   // `round` counts from 1. The executor sets it; the driver only reads it. Absent in "specified" ->
-  // spawn the critic; absent in "spec-pr-open" (legacy state) -> full spec-review stop (fail-closed).
+  // spawn the critic. After the human answered an open decision the executor records openDecisions 0
+  // (no new round); for a spec back-edge from the PR review it resets phase to "specified" and clears it.
   specCritic?:
     | { status: "completed"; round: number; blockers: number; openDecisions: number }
     | { status: "not-run"; round: number; retried: boolean };
-  // Result of the spec-review-need CLI: does a human have to see the spec regardless of the critic?
-  specNeedsHuman?: { reqChanged: boolean; securityPath: boolean };
   loop?: LoopState;
   loopParams?: LoopParams;
 }
@@ -103,41 +102,21 @@ const MAX_SPEC_CRITIC_ROUNDS = 3;
 
 function specCriticGate(state: DriverState): Action {
   const c = state.specCritic;
+  const approvals = state.humanApprovals;
+  const toTests: Action = { kind: "SPAWN_STATION", station: "spec-to-tests" };
   if (!c) return { kind: "SPAWN_STATION", station: "spec-critic" };
   if (c.status === "not-run") {
-    // One retry; a second not-run goes on to spec-to-tests, the stop comes at spec-pr-open (fail-closed).
-    return c.retried
-      ? { kind: "SPAWN_STATION", station: "spec-to-tests" }
-      : { kind: "SPAWN_STATION", station: "spec-critic" };
+    if (!c.retried) return { kind: "SPAWN_STATION", station: "spec-critic" };
+    // No valid verdict after one retry: fail-closed, a local human decides (continue or abort).
+    return approvals["spec-review"] ? toTests : { kind: "STOP_FOR_HUMAN", stop: "spec-review" };
   }
-  if (c.blockers > 0 && c.round < MAX_SPEC_CRITIC_ROUNDS) {
-    return { kind: "SPAWN_STATION", station: "specify" };
-  }
-  return { kind: "SPAWN_STATION", station: "spec-to-tests" };
-}
-
-// Invariant 2: which human stop (if any) stands between the spec PR and its merge.
-function specPrGate(state: DriverState): Action {
-  const c = state.specCritic;
-  const need = state.specNeedsHuman;
-  const fullReview =
-    !c ||
-    c.status === "not-run" ||
-    !need ||
-    need.reqChanged === true ||
-    need.securityPath === true ||
-    c.openDecisions > 5;
-  if (fullReview) {
-    return state.humanApprovals["spec-review"]
-      ? { kind: "MERGE_SPEC_PR" }
-      : { kind: "STOP_FOR_HUMAN", stop: "spec-review" };
-  }
+  if (c.blockers > 0 && c.round < MAX_SPEC_CRITIC_ROUNDS) return { kind: "SPAWN_STATION", station: "specify" };
+  if (c.openDecisions > 5) return approvals["spec-review"] ? toTests : { kind: "STOP_FOR_HUMAN", stop: "spec-review" };
   if (c.openDecisions >= 1) {
-    return state.humanApprovals["decision"] || state.humanApprovals["spec-review"]
-      ? { kind: "MERGE_SPEC_PR" }
-      : { kind: "STOP_FOR_HUMAN", stop: "decision" };
+    // The answer goes to specify (amend), which records it; the executor then sets openDecisions 0.
+    return approvals["decision"] ? { kind: "SPAWN_STATION", station: "specify" } : { kind: "STOP_FOR_HUMAN", stop: "decision" };
   }
-  return { kind: "MERGE_SPEC_PR" };
+  return toTests;
 }
 
 function smokeRequired(state: DriverState): boolean {
@@ -181,30 +160,29 @@ function handleRedGate(state: DriverState): Action {
   }
 }
 
-function handleMerge(state: DriverState): Action {
-  switch (state.tier) {
-    case "T0":
-    case "T1":
-      return { kind: "DONE" }; // auto-merge at green
-    case "T2":
-      return state.humanApprovals["merge-review"]
-        ? { kind: "DONE" }
-        : { kind: "STOP_FOR_HUMAN", stop: "merge-review" };
-    case "T3":
-      return state.humanApprovals["t3-merge"]
-        ? { kind: "DONE" }
-        : { kind: "STOP_FOR_HUMAN", stop: "t3-merge" };
+// After OPEN_PR: the human review of the end-PR is the acceptance, for EVERY tier (REQ-PR-3).
+// A "changes requested" is a defect signal -> back-edge (the executor picks the target: specify when
+// the review concerns the spec, else implement; for specify it resets phase to "specified").
+function handlePrOpen(state: DriverState): Action {
+  if (state.reviewDecision === "changes-requested") {
+    return { kind: "RE_GEN", feedback: "defect-signal", freshContext: false };
   }
+  if (state.gateVerdict === "red") return handleRedGate(state); // CI is authoritative on the PR
+  return state.tier === "T3"
+    ? state.humanApprovals["t3-merge"]
+      ? { kind: "DONE" }
+      : { kind: "STOP_FOR_HUMAN", stop: "t3-merge" }
+    : state.humanApprovals["merge-review"]
+      ? { kind: "DONE" }
+      : { kind: "STOP_FOR_HUMAN", stop: "merge-review" };
 }
 
-// A ready PR: a human "changes requested" is a defect signal -> re-implement (the loop feeds the
-// review comments back), and the PR goes back to draft before the next push (REQ-BIND-3).
-// Resumable across sessions: the decision lives on GitHub. Otherwise the tier-gated merge.
-function handleReady(state: DriverState): Action {
-  if (state.reviewDecision === "changes-requested") {
-    return { kind: "RE_GEN", feedback: "defect-signal", freshContext: false, markDraft: true };
-  }
-  return handleMerge(state);
+// Local seam check before the PR (REQ-LOKAL-3): a violation or read error is a defect signal.
+function seamGate(state: DriverState): Action {
+  const s = state.seam;
+  if (!s) return { kind: "VERIFY_SEAM" };
+  if (s.status === "ok") return { kind: "OPEN_PR" };
+  return { kind: "RE_GEN", feedback: "defect-signal", freshContext: false };
 }
 
 export function nextAction(state: DriverState): Action {
@@ -219,31 +197,16 @@ export function nextAction(state: DriverState): Action {
 
     case "specified":
       // The spec critic (fresh, read-only) runs BEFORE spec-to-tests; blockers go back to specify.
-      // Tests are authored by the independent station BEFORE any spec stop, so a reviewer sees
-      // spec + its (skipped) tests together. No code yet -> §5.1 preserved.
       return specCriticGate(state);
 
     case "tests-written":
-      // When the twin is enabled, the independent oracle (reference model + invariants) is
-      // authored by its OWN isolated station BEFORE the spec PR, so it is reviewed together with
-      // the spec + tests. Default off -> straight to the spec PR (chain unchanged).
+      // When the twin is enabled, the independent oracle is authored by its OWN isolated station
+      // before implement. Default off -> straight to implement (chain unchanged).
       return state.twinEnabled
         ? { kind: "SPAWN_STATION", station: "spec-to-twin" }
-        : { kind: "OPEN_SPEC_PR" };
+        : { kind: "SPAWN_STATION", station: "implement" };
 
     case "twin-written":
-      return { kind: "OPEN_SPEC_PR" };
-
-    case "spec-pr-open":
-      // Invariant 2 (#46): conditional spec stop, a real CODEOWNER review on the spec PR (anchor b)
-      // where it applies. Changes requested -> re-spec (specify amends per the review), then re-review.
-      if (state.reviewDecision === "changes-requested") {
-        return { kind: "SPAWN_STATION", station: "specify" };
-      }
-      return specPrGate(state);
-
-    case "spec-merged":
-      // Spec is on main; implement (separate, isolated) builds on it: unskip + code.
       return { kind: "SPAWN_STATION", station: "implement" };
 
     case "implemented":
@@ -265,17 +228,11 @@ export function nextAction(state: DriverState): Action {
           : { kind: "SPAWN_STATION", station: "critic" };
       }
       if (c.verdict === "rejected") return handleRedGate(state); // back-edge via nextLoopDecision
-      // accepted: mark ready first (arms auto-merge), then behave like merge-pending. `ready` must
-      // mirror GitHub: the executor resets it to false on RE_GEN with markDraft, so new code after a
-      // human back-edge passes the smoke gate again before MARK_READY.
-      if (state.ready === true) return handleReady(state);
-      return smokeGate(state) ?? { kind: "MARK_READY" };
+      // accepted: smoke gate (opted-in tiers), then the local seam check, then the ONE end-PR.
+      return smokeGate(state) ?? seamGate(state);
     }
 
-    case "merge-pending":
-      // Invariant 7: merge-pending is only legitimate for a ready PR (= accepted critic round).
-      // Anything else goes back to the critic.
-      if (state.ready !== true) return { kind: "SPAWN_STATION", station: "critic" };
-      return handleReady(state);
+    case "pr-open":
+      return handlePrOpen(state);
   }
 }

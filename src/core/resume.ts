@@ -19,7 +19,7 @@ export interface Reconstructed {
   humanApprovals: Partial<Record<Stop, boolean>>;
   reviewDecision?: "approved" | "changes-requested";
   gateVerdict?: "green" | "red";
-  ready?: boolean; // impl PR is out of draft (= the critic accepted it)
+  prOpen?: boolean; // an end-PR exists (OPEN_PR then means: push to it)
   done: boolean;
 }
 
@@ -40,20 +40,29 @@ export function reconstructState(facts: PrFacts): Reconstructed {
   const out: Reconstructed = { phase: "implemented", humanApprovals: {}, done: false };
   if (facts.reviewDecision === "changes-requested") out.reviewDecision = "changes-requested";
 
+  // #46 (Fassung 2): the end-PR runs on devloop/spec/<slug>. An open one is at the human review
+  // (pr-open), CI is authoritative there; a merged one is done. Local runs without a PR are not
+  // reconstructed from GitHub but from the run-state file (resume <slug>).
   if (isSpecBranch(facts.headBranch)) {
+    out.phase = "pr-open";
+    out.prOpen = true;
     if (facts.merged) {
-      out.phase = "spec-merged"; // spec is on main -> implement is next
-    } else {
-      out.phase = "spec-pr-open";
-      if (facts.reviewDecision === "approved") out.humanApprovals["spec-review"] = true;
+      out.done = true;
+      return out;
+    }
+    if (facts.checks === "red") out.gateVerdict = "red";
+    else if (facts.checks === "green") out.gateVerdict = "green";
+    if (facts.reviewDecision === "approved") {
+      out.humanApprovals["merge-review"] = true;
+      out.humanApprovals["t3-merge"] = true; // GitHub approval satisfies whichever the tier needs
     }
     return out;
   }
 
   // Implementation PR.
   if (facts.merged) {
-    out.phase = "merge-pending";
-    out.ready = true;
+    out.phase = "pr-open";
+    out.prOpen = true;
     out.done = true; // feature already merged — nothing to do
     return out;
   }
@@ -74,9 +83,9 @@ export function reconstructState(facts: PrFacts): Reconstructed {
     return out;
   }
   // checks green, ready for review -> at the merge gate; the review decision drives what's next.
-  out.phase = "merge-pending";
+  out.phase = "pr-open";
   out.gateVerdict = "green";
-  out.ready = true;
+  out.prOpen = true;
   if (facts.reviewDecision === "approved") {
     out.humanApprovals["merge-review"] = true;
     out.humanApprovals["t3-merge"] = true; // GitHub approval satisfies whichever the tier needs
