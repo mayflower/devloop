@@ -22,9 +22,9 @@ function toFinding(x, idx) {
     }
     if (f.schwere !== "blocker" && f.schwere !== "hinweis")
         return `Befund ${idx}: schwere ungueltig`;
-    if (!isStr(f.beleg))
-        return `Befund ${idx}: beleg fehlt`;
-    if (!isStr(f.begruendung))
+    if (!isStr(f.beleg) || f.beleg.trim() === "")
+        return `Befund ${idx}: beleg fehlt (Zitatpflicht)`;
+    if (!isStr(f.begruendung) || f.begruendung.trim() === "")
         return `Befund ${idx}: begruendung fehlt`;
     const out = {
         req: f.req,
