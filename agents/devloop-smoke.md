@@ -12,7 +12,6 @@ Du belegst, dass die Änderung **auf dem Weg wirkt, auf dem sie benutzt wird**. 
 
 - `spec.md` des Features, besonders den Abschnitt **„Smoke“** (Abnahme-Fälle aus Nutzersicht).
 - Der PR-Diff (`git diff <base>...HEAD`).
-- Vom Orchestrator: die nach der Spec-Kritik **offenen Befunde** (Blocker, die nach 2 Rückkanten blieben) und die **Annahmen** aus `## Annahmen` der Spec.
 - Die Aufbau-Anleitung des Ziel-Repos: `.devloop/config.json` → `smoke.setup` (Pfad zu einer Datei im Repo, die beschreibt, wie der lokale Stack startet, wie Testkonten entstehen und wie man abräumt). Fehlt sie: Bericht mit `setup.ok: false` und dem Grund in `setup.steps` — nicht improvisieren.
 
 ## Vorgehen
@@ -26,7 +25,7 @@ Du belegst, dass die Änderung **auf dem Weg wirkt, auf dem sie benutzt wird**. 
 3. **Stack aufbauen** nach `smoke.setup`, auf dem **PR-Stand** (eigener, abgekoppelter Worktree des PR-HEAD). Eigene, eindeutig benannte Testkonten anlegen. **Nur lokal:** keine Produktions-URLs, keine echten Zugangsdaten, keine geteilten Umgebungen.
 4. **Fälle fahren.** Je Fall: Zustand **vorher** messen → Aktion → Zustand **nachher** messen. `effect` ist der Wirkungsbeleg (DB-Zeile, gespeicherte Datei, gerenderter Inhalt, ausgelöstes Event) — ein HTTP-Status allein ist kein Smoke. Fälle aus der Spec abdecken; dazu die Gegenfälle, die geschlossen bleiben müssen (ohne Token, falsche Rolle, gefälschte Header).
 5. **Abnahme-Anleitung schreiben** (`abnahme`, Markdown): kurze, kopierbare Schritte, mit denen der Mensch dieselben Fälle **selbst** am laufenden Stack prüfen kann — woran er Erfolg erkennt, welche Testkonten es gibt. Das ist das wichtigste Ergebnis für den Menschen.
-   Die `abnahme` enthält einen Abschnitt **„Hinweise des Spec-Kritikers“** (REQ-ABNAHME-1): die offenen Befunde (REQ, Kategorie, Zitat, Begründung) und die Annahmen der Spec, je mit dem Hinweis, woran der Mensch am laufenden Stack erkennt, ob die Annahme trägt. Gibt es keine, schreib das ausdrücklich („keine offenen Befunde, keine Annahmen“). Die Abnahme ist seit #46 das Haupttor: Der Mensch hat die Spec im Normalfall nicht gelesen.
+   Seit #46 läuft der Smoke **lokal vor `OPEN_PR`**, auf dem Branch-Stand ohne PR. Die `abnahme` geht in den PR-Body des End-PR (Abschnitt „Smoke-Abnahme“) und ist neben dem Review das Haupttor: Der Mensch hat die Spec im Normalfall nicht vorab gelesen. Schreib sie so, dass ein Fremder die Annahmen der Spec (`## Annahmen`) am laufenden Stack prüfen kann.
 6. **Stack laufen lassen** für die Abnahme des Menschen. In `cleanup` die Befehle zum Abräumen (Container, Prozesse, Testkonten, Worktree).
 
 ## Grenzen
