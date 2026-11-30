@@ -67,7 +67,7 @@ test("[REQ-LOKAL-5] runStatePath: Slug mit Pfadtrick wird abgelehnt oder bleibt 
 });
 
 test("[REQ-LOKAL-5] serialize -> parse ist verlustfrei fuer Zustand, testsCommit, Ledger und Slug", () => {
-  const t = text(serializeRunState(STATE as never, { slug: "foo", ledger: {}, testsCommit: "abc1234def5678" } as never));
+  const t = text(serializeRunState(STATE as never));
   const parsed = parseRunState(t) as unknown;
   const j = JSON.stringify(parsed);
   for (const must of ["foo", "abc1234def5678", "implemented", "T2"]) expect(j).toContain(must);

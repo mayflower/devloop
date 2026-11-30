@@ -6,7 +6,7 @@ import type { LoopState, LoopParams } from "../../src/core/loop.js";
 // -> gated -> critiqued -> pr-open. Aktionen OPEN_SPEC_PR / MERGE_SPEC_PR / MARK_READY entfallen,
 // neu OPEN_PR und VERIFY_SEAM. Neue Felder (specCritic, testsCommit, seam) setzen wir per Cast,
 // bis die Typen existieren.
-type St = Omit<Partial<DriverState>, "phase"> & {
+type St = Omit<Partial<DriverState>, "phase" | "seam" | "specCritic" | "testsCommit"> & {
   phase: string;
   specCritic?: unknown;
   testsCommit?: string;
