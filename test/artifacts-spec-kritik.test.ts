@@ -107,3 +107,29 @@ test("[REQ-DOKU-1] Version 0.18.0 in package.json und plugin.json", () => {
   expect(JSON.parse(read("package.json")).version).toBe("0.18.0");
   expect(JSON.parse(read(".claude-plugin/plugin.json")).version).toBe("0.18.0");
 });
+
+test("[REQ-LOKAL-3] loop- und resume-Skill nennen seam-check fuer VERIFY_SEAM", () => {
+  expect(read("skills/loop/SKILL.md")).toMatch(/seam-check/);
+  expect(read("skills/resume/SKILL.md")).toMatch(/seam-check/);
+});
+
+test("[REQ-LOKAL-4][REQ-PR-4] loop-Skill: bei einer Spec-Rueckkante werden humanApprovals decision und spec-review zurueckgesetzt", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).toMatch(/(zur(ue|ü)ck(gesetzt|setzen)|reset|l(oe|ö)sch)[^\n]{0,200}decision|decision[^\n]{0,200}(zur(ue|ü)ck(gesetzt|setzen)|reset|l(oe|ö)sch)/i);
+  expect(md).toMatch(/spec-review[^\n]{0,200}(zur(ue|ü)ck|reset|l(oe|ö)sch)|(zur(ue|ü)ck|reset|l(oe|ö)sch)[^\n]{0,200}spec-review/i);
+});
+
+test("[REQ-LOKAL-5] resume-Skill nennt testsCommit aus der Zustandsdatei", () => {
+  expect(read("skills/resume/SKILL.md")).toMatch(/testsCommit/);
+});
+
+test("[REQ-LOKAL-1] skills/implement nennt keinen Draft-PR mehr", () => {
+  const md = read("skills/implement/SKILL.md");
+  expect(md).not.toMatch(/--draft|als Draft|Draft-PR/i);
+});
+
+test("[REQ-LOKAL-1] agents spec-to-tests und specify nennen keinen Spec-PR mehr", () => {
+  for (const f of ["agents/devloop-spec-to-tests.md", "agents/devloop-specify.md"]) {
+    expect(read(f), f).not.toMatch(/Spec-PR/);
+  }
+});
