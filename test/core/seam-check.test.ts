@@ -229,3 +229,49 @@ test("[REQ-LOKAL-5] Slug 'a/b' (und weitere Pfadtricks) wird von run-state UND s
   const okState = state.replace('"a/b"', '"foo"');
   expect(spawnSync("node", [runState, "write", repo, "foo"], { encoding: "utf8", input: okState }).status).toBe(0);
 });
+
+// ---- REQ-LOKAL-2: testsCommit nach der LETZTEN Test-Station (bei twinEnabled spec-to-twin) ----
+function buildTwin(): { specToTests: string; twin: string } {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), "devloop-seamcheck-")));
+  dirs.push(repo);
+  git(repo, "init", "-q", "-b", "main");
+  writeFileSync(join(repo, "README.md"), "x\n");
+  git(repo, "add", "-A");
+  commit(repo, "init");
+  git(repo, "checkout", "-q", "-b", "devloop/spec/foo");
+  writeFileSync(join(repo, "a.test.ts"), SKIPPED);
+  writeFileSync(join(repo, "spec.md"), "# foo\n");
+  git(repo, "add", "-A");
+  commit(repo, "spec-to-tests");
+  const specToTests = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(repo, "twin"), { recursive: true });
+  writeFileSync(join(repo, "twin/inv.test.ts"), SKIPPED.replace("REQ-A-1", "REQ-A-2"));
+  git(repo, "add", "-A");
+  commit(repo, "spec-to-twin: invariants (skipped)");
+  const twin = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "devloop/foo");
+  writeFileSync(join(repo, "a.test.ts"), UNSKIPPED);
+  writeFileSync(join(repo, "twin/inv.test.ts"), SKIPPED.replace("REQ-A-1", "REQ-A-2").replace("test.skip(", "test("));
+  writeFileSync(join(repo, "impl.ts"), "export const thing = () => 42;\n");
+  git(repo, "add", "-A");
+  commit(repo, "implement: unskip both");
+  git(repo, "checkout", "-q", "devloop/spec/foo");
+  git(repo, "merge", "--no-ff", "-q", "-m", "merge impl", "devloop/foo");
+  git(repo, "checkout", "-q", "main");
+  return { specToTests, twin };
+}
+
+test("[REQ-LOKAL-2] twinEnabled: testsCommit = Twin-Commit (letzte Test-Station), implement entfernt nur .skip in beiden -> ok", () => {
+  const { twin } = buildTwin();
+  const { r, out } = check(repo, twin);
+  expect(r.status).toBe(0);
+  expect(out).toMatchObject({ status: "ok" });
+});
+
+test("[REQ-LOKAL-2] Gegenprobe: testsCommit = spec-to-tests-Commit (zu frueh) -> violation: die Twin-Testdatei zaehlt als neu (zeigt, warum der Zeitpunkt zaehlt)", () => {
+  const { specToTests } = buildTwin();
+  const { r, out } = check(repo, specToTests);
+  expect(r.status).not.toBe(0);
+  expect(out?.status).toBe("violation");
+  expect(out.detail).toContain("inv.test.ts");
+});
