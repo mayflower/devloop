@@ -1,5 +1,5 @@
-// #46: Spec-Kritik statt Spec-Stopp. Zustandsfolgen des Treibers (REQ-SPECKRIT-1/3/4/5,
-// REQ-ENTSCHEID-1..4). Geprueft wird die Wirkung (welche Aktion kommt), nicht der Quelltext.
+// #46 Fassung 2: Spec-Kritik-Schleife und lokale Stopps im Treiber (REQ-SPECKRIT-1/3/4/5, REQ-LOKAL-1/4).
+// Geprueft wird die Wirkung (welche Aktion kommt), nicht der Quelltext.
 import { test, expect } from "vitest";
 import { nextAction, type DriverState } from "../../src/core/driver.js";
 
@@ -9,20 +9,15 @@ const TIERS: Tier[] = ["T0", "T1", "T2", "T3"];
 type SpecCritic =
   | { status: "completed"; round: number; blockers: number; openDecisions: number }
   | { status: "not-run"; round: number; retried: boolean };
-type NeedsHuman = { reqChanged: boolean; securityPath: boolean };
-type St = Omit<DriverState, "humanApprovals"> & {
-  humanApprovals: Record<string, boolean>;
-  specCritic?: SpecCritic;
-  specNeedsHuman?: NeedsHuman;
-};
 
-const state = (over: Partial<St> & { phase: DriverState["phase"] }): DriverState =>
+const specified = (over: Record<string, unknown> = {}): DriverState =>
   ({
     tier: "T2",
     guardians: { ok: true, missing: [] },
     humanApprovals: {},
+    phase: "specified",
     ...over,
-  }) as DriverState;
+  }) as unknown as DriverState;
 
 const completed = (blockers: number, openDecisions: number, round = 1): SpecCritic => ({
   status: "completed",
@@ -30,215 +25,115 @@ const completed = (blockers: number, openDecisions: number, round = 1): SpecCrit
   blockers,
   openDecisions,
 });
-const clean: NeedsHuman = { reqChanged: false, securityPath: false };
 
 const SPAWN = (station: string) => ({ kind: "SPAWN_STATION", station });
 const STOP = (stop: string) => ({ kind: "STOP_FOR_HUMAN", stop });
-const MERGE = { kind: "MERGE_SPEC_PR" };
 
-// ---------------------------------------------------------------- specified
 test("[REQ-SPECKRIT-1] specified ohne Verdikt -> spec-critic, fuer jeden Tier", () => {
-  for (const tier of TIERS) {
-    expect(nextAction(state({ tier, phase: "specified" }))).toEqual(SPAWN("spec-critic"));
-  }
+  for (const tier of TIERS) expect(nextAction(specified({ tier }))).toEqual(SPAWN("spec-critic"));
 });
 
 test("[REQ-SPECKRIT-5] not-run, noch nicht wiederholt -> spec-critic noch einmal", () => {
-  const s = state({ phase: "specified", specCritic: { status: "not-run", round: 1, retried: false } });
+  const s = specified({ specCritic: { status: "not-run", round: 1, retried: false } });
   expect(nextAction(s)).toEqual(SPAWN("spec-critic"));
 });
 
-test("[REQ-SPECKRIT-5] not-run nach der Wiederholung -> weiter mit spec-to-tests (der Stopp kommt bei spec-pr-open), keine Endlosschleife", () => {
-  const s = state({ phase: "specified", specCritic: { status: "not-run", round: 1, retried: true } });
-  expect(nextAction(s)).toEqual(SPAWN("spec-to-tests"));
+test("[REQ-SPECKRIT-5] not-run nach der Wiederholung -> lokaler Stopp spec-review (fail-closed, nie weiter)", () => {
+  // Mutation 'fail-closed bei ungueltigem Verdikt entfernt' macht diesen Test rot (spec-to-tests).
+  for (const tier of TIERS) {
+    const s = specified({ tier, specCritic: { status: "not-run", round: 1, retried: true } });
+    expect(nextAction(s)).toEqual(STOP("spec-review"));
+  }
+});
+
+test("[REQ-SPECKRIT-5] spec-review-Stopp wegen ungueltigem Verdikt: Approval 'spec-review' (Chat: weiter) -> spec-to-tests; 'decision' genuegt nicht", () => {
+  const nr = { status: "not-run", round: 1, retried: true };
+  expect(nextAction(specified({ specCritic: nr, humanApprovals: { "spec-review": true } }))).toEqual(SPAWN("spec-to-tests"));
+  expect(nextAction(specified({ specCritic: nr, humanApprovals: { decision: true } }))).toEqual(STOP("spec-review"));
 });
 
 test("[REQ-SPECKRIT-3] blocker in Runde 1 und 2 -> Rueckkante an specify", () => {
   for (const round of [1, 2]) {
-    expect(nextAction(state({ phase: "specified", specCritic: completed(1, 0, round) }))).toEqual(SPAWN("specify"));
-    expect(nextAction(state({ phase: "specified", specCritic: completed(4, 2, round) }))).toEqual(SPAWN("specify"));
+    expect(nextAction(specified({ specCritic: completed(1, 0, round) }))).toEqual(SPAWN("specify"));
+    expect(nextAction(specified({ specCritic: completed(4, 0, round) }))).toEqual(SPAWN("specify"));
   }
 });
 
 test("[REQ-SPECKRIT-3/4] Rundenlimit: blocker in Runde 3 (und darueber) -> weiter, keine dritte Rueckkante", () => {
   // Mutation 'Rundenlimit entfernt' macht genau diesen Test rot (specify statt spec-to-tests).
   for (const round of [3, 4, 9]) {
-    expect(nextAction(state({ phase: "specified", specCritic: completed(2, 0, round) }))).toEqual(SPAWN("spec-to-tests"));
+    expect(nextAction(specified({ specCritic: completed(2, 0, round) }))).toEqual(SPAWN("spec-to-tests"));
   }
 });
 
-test("[REQ-SPECKRIT-3] kein blocker -> weiter; offene Entscheidungen allein loesen keine Rueckkante aus", () => {
-  expect(nextAction(state({ phase: "specified", specCritic: completed(0, 0) }))).toEqual(SPAWN("spec-to-tests"));
-  expect(nextAction(state({ phase: "specified", specCritic: completed(0, 3) }))).toEqual(SPAWN("spec-to-tests"));
+test("[REQ-SPECKRIT-3] kein blocker -> weiter", () => {
+  expect(nextAction(specified({ specCritic: completed(0, 0) }))).toEqual(SPAWN("spec-to-tests"));
 });
 
-test("[REQ-SPECKRIT-1] spec-critic liegt zwischen specified und spec-to-tests, nicht dahinter: tests-written bleibt OPEN_SPEC_PR", () => {
-  expect(nextAction(state({ phase: "tests-written" }))).toEqual({ kind: "OPEN_SPEC_PR" });
-});
-
-// ------------------------------------------------------------ spec-pr-open
-test("[REQ-ENTSCHEID-4] Normalfall: sauberes Verdikt, keine REQ-Aenderung, kein Sicherheitspfad -> MERGE_SPEC_PR ohne humanApprovals, jeder Tier", () => {
+test("[REQ-SPECKRIT-4] nach Runde 3 mit offenen blockern laeuft die Kette bis spec-to-tests, jeder Tier", () => {
   for (const tier of TIERS) {
-    const s = state({ tier, phase: "spec-pr-open", specCritic: completed(0, 0), specNeedsHuman: clean });
-    expect(nextAction(s)).toEqual(MERGE);
+    expect(nextAction(specified({ tier, specCritic: completed(3, 0, 3) }))).toEqual(SPAWN("spec-to-tests"));
   }
 });
 
-test("[REQ-SPECKRIT-4] blocker nach Runde 3 halten die Kette nicht an: MERGE_SPEC_PR", () => {
-  const s = state({ phase: "spec-pr-open", specCritic: completed(3, 0, 3), specNeedsHuman: clean });
-  expect(nextAction(s)).toEqual(MERGE);
-});
-
-test("[REQ-ENTSCHEID-1] 1..5 offene Entscheidungen, ohne Antwort -> STOP decision (nicht spec-review)", () => {
+// ---------------------------------------------------- REQ-LOKAL-4 lokale Stopps
+test("[REQ-LOKAL-4] 1..5 offene Entscheidungen, ohne Antwort -> STOP decision (lokal)", () => {
   for (const n of [1, 2, 3, 4, 5]) {
-    const s = state({ phase: "spec-pr-open", specCritic: completed(0, n), specNeedsHuman: clean });
-    expect(nextAction(s), `n=${n}`).toEqual(STOP("decision"));
+    expect(nextAction(specified({ specCritic: completed(0, n) })), `n=${n}`).toEqual(STOP("decision"));
   }
 });
 
-test("[REQ-ENTSCHEID-1] decision-Stopp mit Approval 'decision' oder 'spec-review' -> MERGE_SPEC_PR", () => {
-  for (const key of ["decision", "spec-review"]) {
-    const s = state({
-      phase: "spec-pr-open",
-      specCritic: completed(0, 3),
-      specNeedsHuman: clean,
-      humanApprovals: { [key]: true },
-    });
-    expect(nextAction(s), key).toEqual(MERGE);
+test("[REQ-LOKAL-4] nach der Antwort im Chat (Approval 'decision') -> specify im Amend-Modus (traegt Antworten ein)", () => {
+  for (const n of [1, 5]) {
+    const s = specified({ specCritic: completed(0, n), humanApprovals: { decision: true } });
+    expect(nextAction(s), `n=${n}`).toEqual(SPAWN("specify"));
   }
 });
 
-test("[REQ-ENTSCHEID-1] Gegenprobe: eine fremde Approval (t3-merge) oeffnet den decision-Stopp nicht", () => {
-  const s = state({
-    phase: "spec-pr-open",
-    specCritic: completed(0, 2),
-    specNeedsHuman: clean,
-    humanApprovals: { "t3-merge": true },
-  });
+test("[REQ-LOKAL-4] Gegenprobe: eine fremde Approval (merge-review, t3-merge) oeffnet den decision-Stopp nicht", () => {
+  const s = specified({ specCritic: completed(0, 2), humanApprovals: { "merge-review": true, "t3-merge": true } });
   expect(nextAction(s)).toEqual(STOP("decision"));
 });
 
-test("[REQ-ENTSCHEID-1] changes-requested bei offener Entscheidung -> specify (Amend mit den Antworten)", () => {
-  const s = state({
-    phase: "spec-pr-open",
-    reviewDecision: "changes-requested",
-    specCritic: completed(0, 2),
-    specNeedsHuman: clean,
-  });
-  expect(nextAction(s)).toEqual(SPAWN("specify"));
+test("[REQ-LOKAL-4] Konvention: nach der Antwort traegt der Executor openDecisions 0 ein -> weiter mit spec-to-tests, kein neuer Stopp", () => {
+  const s = specified({ specCritic: completed(0, 0), humanApprovals: { decision: true } });
+  expect(nextAction(s)).toEqual(SPAWN("spec-to-tests"));
 });
 
-test("[REQ-ENTSCHEID-2] mehr als 5 offene Entscheidungen -> voller spec-review-Stopp, nicht decision", () => {
+test("[REQ-LOKAL-4] mehr als 5 offene Entscheidungen -> spec-review statt decision", () => {
   for (const n of [6, 7, 20]) {
-    const s = state({ phase: "spec-pr-open", specCritic: completed(0, n), specNeedsHuman: clean });
-    expect(nextAction(s), `n=${n}`).toEqual(STOP("spec-review"));
+    expect(nextAction(specified({ specCritic: completed(0, n) })), `n=${n}`).toEqual(STOP("spec-review"));
   }
 });
 
-test("[REQ-ENTSCHEID-2] Gegenprobe: bei > 5 reicht die decision-Approval nicht; spec-review-Approval merged", () => {
-  const mk = (humanApprovals: Record<string, boolean>) =>
-    state({ phase: "spec-pr-open", specCritic: completed(0, 6), specNeedsHuman: clean, humanApprovals });
+test("[REQ-LOKAL-4] bei > 5 reicht die decision-Approval nicht; spec-review-Approval geht weiter", () => {
+  const mk = (humanApprovals: Record<string, boolean>) => specified({ specCritic: completed(0, 6), humanApprovals });
   expect(nextAction(mk({ decision: true }))).toEqual(STOP("spec-review"));
-  expect(nextAction(mk({ "spec-review": true }))).toEqual(MERGE);
+  expect(nextAction(mk({ "spec-review": true }))).toEqual(SPAWN("spec-to-tests"));
 });
 
-test("[REQ-ENTSCHEID-3] REQ geaendert/gestrichen -> spec-review, auch mit sauberem Verdikt, jeder Tier", () => {
-  for (const tier of TIERS) {
-    const s = state({
-      tier,
-      phase: "spec-pr-open",
-      specCritic: completed(0, 0),
-      specNeedsHuman: { reqChanged: true, securityPath: false },
-    });
-    expect(nextAction(s)).toEqual(STOP("spec-review"));
-  }
+test("[REQ-SPECKRIT-3][REQ-LOKAL-4] Reihenfolge: blocker vor Entscheidungen in Runde 1/2 (erst specify), ab Runde 3 zaehlen die Entscheidungen", () => {
+  expect(nextAction(specified({ specCritic: completed(1, 3, 1) }))).toEqual(SPAWN("specify"));
+  expect(nextAction(specified({ specCritic: completed(1, 3, 3) }))).toEqual(STOP("decision"));
+  expect(nextAction(specified({ specCritic: completed(1, 7, 3) }))).toEqual(STOP("spec-review"));
 });
 
-test("[REQ-ENTSCHEID-3][REQ-SICHER-1] Sicherheitspfad -> spec-review, jeder Tier", () => {
-  for (const tier of TIERS) {
-    const s = state({
-      tier,
-      phase: "spec-pr-open",
-      specCritic: completed(0, 0),
-      specNeedsHuman: { reqChanged: false, securityPath: true },
-    });
-    expect(nextAction(s)).toEqual(STOP("spec-review"));
-  }
-});
-
-test("[REQ-ENTSCHEID-3] REQ-Aenderung schlaegt decision: bei REQ geaendert + 3 offene Entscheidungen bleibt es spec-review, die decision-Approval genuegt nicht", () => {
-  const mk = (humanApprovals: Record<string, boolean>) =>
-    state({
-      phase: "spec-pr-open",
-      specCritic: completed(0, 3),
-      specNeedsHuman: { reqChanged: true, securityPath: false },
-      humanApprovals,
-    });
-  expect(nextAction(mk({}))).toEqual(STOP("spec-review"));
-  expect(nextAction(mk({ decision: true }))).toEqual(STOP("spec-review"));
-  expect(nextAction(mk({ "spec-review": true }))).toEqual(MERGE);
-});
-
-test("[REQ-SPECKRIT-5] ungueltiges Verdikt (not-run) -> spec-review, auch wenn specNeedsHuman sauber ist (fail-closed)", () => {
-  // Mutation 'fail-closed bei ungueltigem Verdikt entfernt' macht diesen Test rot (MERGE_SPEC_PR).
-  for (const retried of [false, true]) {
-    const s = state({
-      phase: "spec-pr-open",
-      specCritic: { status: "not-run", round: 1, retried },
-      specNeedsHuman: clean,
-    });
-    expect(nextAction(s), `retried=${retried}`).toEqual(STOP("spec-review"));
-  }
-  const approved = state({
-    phase: "spec-pr-open",
-    specCritic: { status: "not-run", round: 1, retried: true },
-    specNeedsHuman: clean,
-    humanApprovals: { "spec-review": true },
-  });
-  expect(nextAction(approved)).toEqual(MERGE);
-});
-
-test("[REQ-ENTSCHEID-3] specNeedsHuman fehlt -> spec-review (fail-closed), auch bei sauberem Verdikt", () => {
-  const s = state({ phase: "spec-pr-open", specCritic: completed(0, 0) });
-  expect(nextAction(s)).toEqual(STOP("spec-review"));
-});
-
-test("[REQ-SPECKRIT-5] specCritic fehlt in spec-pr-open (Altzustand) -> spec-review, auch mit sauberem specNeedsHuman", () => {
-  expect(nextAction(state({ phase: "spec-pr-open", specNeedsHuman: clean }))).toEqual(STOP("spec-review"));
-  expect(nextAction(state({ phase: "spec-pr-open" }))).toEqual(STOP("spec-review"));
-});
-
-test("[REQ-ENTSCHEID-3] jeder Stopp-Grund fuer spec-review: changes-requested geht trotzdem an specify (Rueckkante bleibt)", () => {
-  const cases: Partial<St>[] = [
-    { specCritic: completed(0, 0), specNeedsHuman: { reqChanged: true, securityPath: false } },
-    { specCritic: completed(0, 0), specNeedsHuman: { reqChanged: false, securityPath: true } },
-    { specCritic: { status: "not-run", round: 1, retried: true }, specNeedsHuman: clean },
-    { specCritic: completed(0, 9), specNeedsHuman: clean },
-    {},
+test("[REQ-LOKAL-1] in specified entsteht nie eine Push-/PR-Aktion oder ein Merge-Stopp", () => {
+  const critics: unknown[] = [
+    undefined,
+    { status: "not-run", round: 1, retried: false },
+    { status: "not-run", round: 1, retried: true },
+    ...[0, 1, 3, 6].flatMap((b) => [0, 2, 7].flatMap((d) => [1, 2, 3].map((r) => completed(b, d, r)))),
   ];
-  for (const c of cases) {
-    const s = state({ phase: "spec-pr-open", reviewDecision: "changes-requested", ...c });
-    expect(nextAction(s)).toEqual(SPAWN("specify"));
-  }
+  for (const tier of TIERS)
+    for (const specCritic of critics)
+      for (const humanApprovals of [{}, { decision: true }, { "spec-review": true }, { "merge-review": true, "t3-merge": true }]) {
+        const a = nextAction(specified({ tier, specCritic, humanApprovals })) as { kind: string; stop?: string };
+        expect(["OPEN_PR", "DONE", "VERIFY_SEAM", "OPEN_SPEC_PR", "MERGE_SPEC_PR", "MARK_READY"]).not.toContain(a.kind);
+        if (a.kind === "STOP_FOR_HUMAN") expect(["decision", "spec-review"]).toContain(a.stop);
+      }
 });
 
-test("[REQ-ENTSCHEID-4] Gegenprobe: ein 'spec-review'-Approval-Flag macht aus dem Normalfall nichts anderes (merged weiterhin)", () => {
-  const s = state({
-    phase: "spec-pr-open",
-    specCritic: completed(0, 0),
-    specNeedsHuman: clean,
-    humanApprovals: { "spec-review": true },
-  });
-  expect(nextAction(s)).toEqual(MERGE);
-});
-
-test("[REQ-ABNAHME-2] Merge-Stopp fuer T2/T3 und Auto-Merge fuer T0/T1 bleiben unveraendert", () => {
-  const mp = (tier: Tier, humanApprovals: Record<string, boolean> = {}) =>
-    state({ tier, phase: "merge-pending", gateVerdict: "green", ready: true, humanApprovals } as Partial<St> & {
-      phase: DriverState["phase"];
-    });
-  expect(nextAction(mp("T0"))).toEqual({ kind: "DONE" });
-  expect(nextAction(mp("T1"))).toEqual({ kind: "DONE" });
-  expect(nextAction(mp("T2"))).toEqual(STOP("merge-review"));
-  expect(nextAction(mp("T3"))).toEqual(STOP("t3-merge"));
+test("[REQ-PR-4] Rueckkante an specify: Executor setzt specCritic zurueck -> der Treiber startet den Spec-Kritiker neu", () => {
+  expect(nextAction(specified({ specCritic: undefined, reviewDecision: "changes-requested" }))).toEqual(SPAWN("spec-critic"));
 });

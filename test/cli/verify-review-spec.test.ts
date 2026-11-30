@@ -40,15 +40,6 @@ function makeRepo(files: Record<string, string> = {}): string {
 
 const COVER_SPECS = "/specs/ @alice\n";
 
-// #46 (REQ-SPECGATE-10): Eine Approval-Pflicht fuer Spec-PRs besteht nur noch bei REQ-Aenderung, Sicherheitspfad
-// oder Marke. Die Fall-Tests unten, die eine Approval-Bewertung (pending/ok/Fehlschlag) pruefen, bekommen deshalb
-// eine geaenderte REQ: Basis hat REQ-X-1 in einer Fassung, der Arbeitsbaum (PR-Stand) in einer anderen.
-function makeReqChangeRepo(files: Record<string, string> = {}): string {
-  const repo = makeRepo({ "specs/x/spec.md": "# X\n\n- **REQ-X-1** *(ubiquitous)* — Das System soll A tun.\n", ...files });
-  write(repo, "specs/x/spec.md", "# X\n\n- **REQ-X-1** *(ubiquitous)* — Das System soll A nur manchmal tun.\n");
-  return repo;
-}
-
 // protectedGlobs: ab #13 verlangt verify-review mit baseRef eine Quelle (Basis, Arbeitsbaum oder stdin), sonst config-missing.
 const baseReq = { prAuthor: "agent-bot", headSha: "abc123", botLogins: ["agent-bot"], protectedGlobs: [] as string[], tier: "T0", baseRef: "base" };
 
@@ -106,7 +97,7 @@ test("[REQ-SPECGATE-2] mehrere Spec-Pfade: nur der ungedeckte wird genannt", () 
 });
 
 test("[REQ-SPECGATE-2] Basis-CODEOWNERS in .github/ deckt specs/ -> Gate besteht (pending)", () => {
-  const repo = makeReqChangeRepo({ ".github/CODEOWNERS": COVER_SPECS });
+  const repo = makeRepo({ ".github/CODEOWNERS": COVER_SPECS });
   const r = run(repo, specBranch);
   expect(r.status).toBe(0);
   expect(r.out.ok).toBe(true);
@@ -114,14 +105,14 @@ test("[REQ-SPECGATE-2] Basis-CODEOWNERS in .github/ deckt specs/ -> Gate besteht
 });
 
 test("[REQ-SPECGATE-2] Basis-CODEOWNERS in docs/ deckt specs/ -> Gate besteht (pending)", () => {
-  const repo = makeReqChangeRepo({ "docs/CODEOWNERS": COVER_SPECS });
+  const repo = makeRepo({ "docs/CODEOWNERS": COVER_SPECS });
   const r = run(repo, specBranch);
   expect(r.status).toBe(0);
   expect(r.out.pending).toBe(true);
 });
 
 test("[REQ-SPECGATE-2] Reihenfolge wie GitHub: .github/CODEOWNERS (deckt specs/) schlaegt Root-CODEOWNERS (deckt nicht)", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: "/src/ @alice\n", ".github/CODEOWNERS": COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: "/src/ @alice\n", ".github/CODEOWNERS": COVER_SPECS });
   const r = run(repo, specBranch);
   expect(r.status).toBe(0);
   expect(r.out.ok).toBe(true);
@@ -161,7 +152,7 @@ test("[REQ-SPECGATE-3] Spec-Branch ohne Spec-Pfad (nur Test) -> spec-unguarded m
 });
 
 test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, keine Reviews -> ok:true, pending:true (kein harter Fail)", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, specBranch);
   expect(r.status).toBe(0);
   expect(r.out.ok).toBe(true);
@@ -169,35 +160,35 @@ test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, keine Reviews -> ok:true, pendi
 });
 
 test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, nur Kommentar-Review -> pending (wie ab T2)", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, { ...specBranch, reviews: [{ user: "alice", state: "COMMENTED", commit_id: "abc123" }] });
   expect(r.status).toBe(0);
   expect(r.out.pending).toBe(true);
 });
 
 test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, Approval auf altem SHA -> ok:false", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, { ...specBranch, reviews: [{ user: "alice", state: "APPROVED", commit_id: "old" }] });
   expect(r.status).toBe(1);
   expect(r.out.ok).toBe(false);
 });
 
 test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, Bot-Approval auf HEAD -> ok:false", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, { ...specBranch, reviews: [{ user: "agent-bot", state: "APPROVED", commit_id: "abc123" }] });
   expect(r.status).toBe(1);
   expect(r.out.ok).toBe(false);
 });
 
 test("[REQ-SPECGATE-4] T0, Spec-Branch, gedeckt, Autor-Approval auf HEAD -> ok:false", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, { ...specBranch, prAuthor: "carol", reviews: [{ user: "carol", state: "APPROVED", commit_id: "abc123" }] });
   expect(r.status).toBe(1);
   expect(r.out.ok).toBe(false);
 });
 
 test("[REQ-SPECGATE-4] Gegenprobe: T0, Spec-Branch, gedeckt, menschliche Approval auf HEAD -> ok:true, nicht pending (kein pauschaler Block, kein ewiges pending)", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   const r = run(repo, { ...specBranch, reviews: [human] });
   expect(r.status).toBe(0);
   expect(r.out.ok).toBe(true);
@@ -331,7 +322,7 @@ test("[REQ-SPECGATE-7] Basis ganz ohne CODEOWNERS, PR fuegt CODEOWNERS mit specs
 });
 
 test("[REQ-SPECGATE-7] Gegenprobe: Basis deckt specs/, HEAD streicht die Deckung -> Gate besteht (Basis zaehlt)", () => {
-  const repo = makeReqChangeRepo({ CODEOWNERS: COVER_SPECS });
+  const repo = makeRepo({ CODEOWNERS: COVER_SPECS });
   git(repo, "checkout", "-q", "-b", "feature");
   write(repo, "CODEOWNERS", "/src/ @alice\n");
   git(repo, "add", "-A");

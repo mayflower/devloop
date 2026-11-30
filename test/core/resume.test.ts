@@ -74,20 +74,52 @@ test("impl PR merged -> done", () => {
   expect(reconstructState(facts({ merged: true })).done).toBe(true);
 });
 
-test("spec PR open, awaiting review -> spec-pr-open", () => {
+// #46 Fassung 2: devloop/spec/<slug> ist der End-PR (Spec + Tests + Code); offen = Phase pr-open.
+test("[REQ-LOKAL-5] End-PR (devloop/spec/*) offen, wartet auf Review -> pr-open, keine Approval", () => {
   const r = reconstructState(facts({ headBranch: "devloop/spec/account-detail", reviewDecision: "none" }));
-  expect(r.phase).toBe("spec-pr-open");
-  expect(r.humanApprovals["spec-review"]).toBeUndefined();
+  expect(r.phase).toBe("pr-open");
+  expect(r.humanApprovals["merge-review"]).toBeUndefined();
+  expect(r.humanApprovals["t3-merge"]).toBeUndefined();
+  expect(r.done).toBe(false);
 });
 
-test("spec PR open, changes requested -> spec-pr-open + rework signal", () => {
+test("[REQ-PR-4] End-PR offen, Aenderungswuensche -> pr-open + Rueckkanten-Signal", () => {
   const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "changes-requested" }));
-  expect(r.phase).toBe("spec-pr-open");
+  expect(r.phase).toBe("pr-open");
   expect(r.reviewDecision).toBe("changes-requested");
 });
 
-test("spec PR merged -> spec-merged (implement is next)", () => {
-  expect(reconstructState(facts({ headBranch: "devloop/spec/x", merged: true })).phase).toBe("spec-merged");
+test("[REQ-PR-3] End-PR offen, approved -> pr-open mit merge-review/t3-merge; der Treiber merged (DONE) fuer T2", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "approved" }));
+  expect(r.phase).toBe("pr-open");
+  expect(r.humanApprovals["merge-review"]).toBe(true);
+  expect(r.humanApprovals["t3-merge"]).toBe(true);
+  const a = nextAction({
+    tier: "T2",
+    guardians: { ok: true, missing: [] },
+    phase: r.phase,
+    gateVerdict: r.gateVerdict ?? "green",
+    humanApprovals: r.humanApprovals,
+  });
+  expect(a).toEqual({ kind: "DONE" });
+});
+
+test("[REQ-PR-3] Gegenprobe: ohne Approval haelt der Treiber aus der rekonstruierten Phase am merge-review-Stopp (T0)", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "none" }));
+  const a = nextAction({
+    tier: "T0",
+    guardians: { ok: true, missing: [] },
+    phase: r.phase,
+    gateVerdict: r.gateVerdict ?? "green",
+    humanApprovals: r.humanApprovals,
+  });
+  expect(a).toEqual({ kind: "STOP_FOR_HUMAN", stop: "merge-review" });
+});
+
+test("End-PR gemergt -> done (es gibt keine Phase spec-merged mehr)", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", merged: true }));
+  expect(r.done).toBe(true);
+  expect(r.phase).not.toBe("spec-merged");
 });
 
 test("rollupStatus maps GitHub check rollups", () => {

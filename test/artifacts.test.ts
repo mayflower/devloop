@@ -85,12 +85,13 @@ test("implement is restricted to removing .skip in test files (the test<->code s
   expect(md).toMatch(/verify-unskip/);
 });
 
-test("the loop skill drives the spec-PR-first flow (OPEN_SPEC_PR + MERGE_SPEC_PR)", () => {
+test("the loop skill drives the local chain: OPEN_PR on devloop/spec/<slug> (no OPEN_SPEC_PR/MERGE_SPEC_PR/MARK_READY as actions)", () => {
   const md = read("skills/loop/SKILL.md");
-  expect(md).toMatch(/OPEN_SPEC_PR/);
-  expect(md).toMatch(/MERGE_SPEC_PR/);
+  expect(md).toMatch(/OPEN_PR/);
   expect(md).toMatch(/spec-critic/); // #46: Spec-Kritiker vor spec-to-tests
-  expect(md).toMatch(/devloop\/spec\//); // spec-PR branch convention drives verify-unskip's PR-type gate
+  expect(md).toMatch(/devloop\/spec\//); // End-PR-Branch; steuert auch verify-unskip (No-op auf Spec-Branches)
+  // Aktionstabelle: die alten Aktionen sind keine Zeilen mehr
+  expect(md).not.toMatch(/^\|\s*`(OPEN_SPEC_PR|MERGE_SPEC_PR|MARK_READY)`/m);
 });
 
 test("a /devloop:resume skill exists and reconstructs from GitHub via pr-state", () => {
