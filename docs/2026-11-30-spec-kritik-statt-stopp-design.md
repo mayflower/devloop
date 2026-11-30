@@ -1,252 +1,263 @@
-# Spec-Kritik statt Spec-Stopp: der Mensch nimmt das Ergebnis ab — Design
+# Lokale Kette mit Spec-Kritik, ein PR am Ende: der Mensch nimmt das Ergebnis ab — Design
 
-> devloop, Issue #46. Der harte Spec-Review-Stopp wird in der Praxis abgenickt, nicht gelesen.
-> Er wird ersetzt durch einen automatischen Spec-Kritiker mit Rückkante an `specify`. Der Mensch
-> hält nur noch an, wenn eine Produktentscheidung offen ist, wenn ein bestehendes REQ geändert
-> oder gestrichen wird oder wenn die Änderung sicherheitsrelevant ist. Das Haupttor ist die
-> Abnahme des Ergebnisses.
-> Status: **abgenommen** (2026-11-30). Bis zur Umsetzung gilt der alte Stopp.
+> devloop, Issue #46.
+>
+> Ausgangslage: Der harte Spec-Review-Stopp wird in der Praxis abgenickt, nicht gelesen.
+>
+> Neuer Ablauf:
+> - Die ganze Kette läuft lokal: Spec, Spec-Kritik mit Rückkante, Tests, Implementierung,
+>   Gates, Kritik.
+> - Es gibt keinen Spec-PR mehr.
+> - Am Ende steht **ein** PR mit Spec, Tests und Code. Das Review des Menschen auf diesem PR
+>   sichert die Kette ab.
+> - Lokal hält die Kette nur bei einer echten offenen Produktentscheidung.
+>
+> Status: **Entwurf, Fassung 2** (2026-11-30). Sie ersetzt die am 2026-11-30 abgenommene
+> Fassung 1 (Spec-PR mit bedingter Freigabe). Gründe:
+> - Unter „Require review from Code Owners“ hätte GitHub für jeden Spec-PR trotzdem ein Review
+>   verlangt.
+> - Tobias will CI-Minuten sparen und die Kette lokal halten.
+>
+> Bis zur Umsetzung gilt der alte Stopp.
 
 ## Ist-Zustand (main, 7e694f6 — v0.17.0)
 
-Der Spec-Stopp wirkt auf drei Ebenen:
-
-1. **Treiber.**
-   - In der Phase `spec-pr-open` gibt es nur `MERGE_SPEC_PR`, wenn
-     `humanApprovals["spec-review"]` gesetzt ist, sonst `STOP_FOR_HUMAN spec-review`
-     (`src/core/driver.ts:181-190`, „hard for every tier“).
-   - `HARD_STOPS = ["spec-review","t3-merge"]` (`src/core/types.ts:7-9`).
-   - Die Freigabe kommt nur aus einem GitHub-Review (`skills/loop/SKILL.md:23,55`).
-2. **CI.**
-   - `verify-review` behandelt jede Spec-Änderung (Branch `devloop/spec/*` oder Spec-Pfad im
-     Diff) unabhängig vom Tier wie T2+ (REQ-SPECGATE-1..9, `src/cli/verify-review.ts:83-117,
-     192-218`). Ohne Approval meldet es `pending`.
-   - Die Merge-Sperre ist der Required CODEOWNER Review der Branch-Protection. Seit v0.10.0
-     müssen die Spec-Pfade dafür in den CODEOWNERS stehen (`USAGE.md:57-62`).
-3. **Prompts.**
-   - `specify` soll Lücken mit dem Menschen klären (`agents/devloop-specify.md:13,33`).
-   - Die Weiche für Spec-Nachträge (`spec-amend-class`) lebt nur im Prompt.
-
-Weitere Befunde:
-
-- **Kein Spec-Kritiker:** Es gibt keinen Kritiker für Specs. `devloop-critic` prüft nur die
-  Implementierung, seine Rückkante geht an `implement` (`driver.ts:214`, `src/core/loop.ts:32-46`).
-- **Sicherheit nicht erkennbar:** Sicherheit und Schema sind nicht getrennt erkennbar. T3 ist eine
-  reine Glob-Stufe (`src/core/tier.ts`, Skelett `src/core/init.ts:73-75`: migrations, auth,
-  payment, contracts).
-- **Kein Abnahme-Tor:** Smoke ist opt-in je Tier (Default aus). Ein Tor, das eine menschliche
-  Abnahme anhand der Anleitung verlangt, gibt es nicht. Bei T2 und T3 hält der Treiber am
-  Merge-Stopp.
+- **Spec-PR vor jeder Implementierung.**
+  - Der Treiber öffnet nach `spec-to-tests` einen Spec-PR (`OPEN_SPEC_PR`, Branch
+    `devloop/spec/<slug>`).
+  - Er hält am harten `spec-review`-Stopp und mergt nach GitHub-Freigabe
+    (`src/core/driver.ts:165-190`, `types.ts:7-9`).
+  - Erst danach baut `implement` auf `main` auf.
+- **Freigabe nur über GitHub.** Sie kommt allein aus einem GitHub-Review; „ja, weiter“ im Chat
+  zählt nicht (`skills/loop/SKILL.md:23,55`).
+- **CI erzwingt das Review.**
+  - Jede Spec-Änderung braucht ein menschliches Review (REQ-SPECGATE-1..9).
+  - Die Spec-Pfade müssen in den CODEOWNERS der Basis stehen.
+- **Trennung von Tests und Code** (`verify-unskip`, #21/#25):
+  - In der CI vergleicht die Prüfung den Impl-PR gegen die Tests auf `main`.
+  - Neue verwaltete Testdateien sind nur auf `devloop/spec/*` erlaubt.
+- **Implementierung im Draft-PR.**
+  - `implement` öffnet einen Draft-PR.
+  - `RUN_GATES` lässt die Gates in der CI laufen, bei jedem Push.
+  - Bei T0/T1 mergt der PR nach `MARK_READY` automatisch.
+- **Resume über GitHub.** `resume` rekonstruiert den Lauf aus dem PR-Zustand auf GitHub
+  (`src/core/resume.ts`).
+- **Kein Spec-Kritiker.** `devloop-critic` prüft nur die Implementierung.
 
 ## Messungen, auf die sich die Entscheidung stützt
 
-- **Kritiker über die ganze Spec:** Mit der Schwere-Regel aus
-  `docs/2026-11-29-spec-kritiker-liste-protokoll.md` (Anhang A) fand er eingeschleuste
+- **Kritiker über die ganze Spec.** Mit der Schwere-Regel aus
+  `docs/2026-11-29-spec-kritiker-liste-protokoll.md` (Anhang A) fand er eingebaute
   Fehlauslegungen als `blocker`:
-  - 6 von 14 (Prüfliste-Lauf);
-  - 7 von 12 (Vergleichslauf (g) in `docs/2026-11-30-spec-kritiker-abschnitte-protokoll.md`).
-- **Abschnittsweise Prüfung:** Sie fand nur einen mehr (8 von 12), bei etwa vierfachem Rauschen
-  und sehr hohen Kosten. Sie wird nicht eingesetzt.
-- **Vergleichsgröße:** Ein abgenickter Stopp findet nahezu nichts.
-- **Rückkanten:** Fünf der sechs carrera-planer-Specs wurden nach der Abnahme per Rückkante
+  - im Prüfliste-Lauf 6 von 14,
+  - im Vergleichslauf (g) von `docs/2026-11-30-spec-kritiker-abschnitte-protokoll.md` 7 von 12.
+- **Abgenickter Stopp.** Ein Stopp, der nur abgenickt wird, findet nahezu nichts.
+- **Rückkanten.** Fünf der sechs carrera-planer-Specs wurden nach der Abnahme per Rückkante
   korrigiert. Fehler fängt die Kette also auch später.
-- **Was der Mensch am Stopp beitrug:** Der belegte Beitrag waren Produktentscheidungen ohne
-  Grundlage (bsk #463). Diese bleiben beim Menschen (REQ-ENTSCHEID-*).
+- **Was der Mensch am Stopp beitrug.** Belegt sind Produktentscheidungen ohne Grundlage
+  (bsk #463). Sie bleiben beim Menschen (REQ-LOKAL-4).
 
 ## Entscheidung
 
-- **Normalfall:** Die Kette läuft von `specify` bis zum Merge-Stopp bzw. Auto-Merge, ohne beim
-  Menschen anzuhalten.
-- **Ein Mensch prüft die Spec nur in drei Fällen:**
-  1. Der Spec-Kritiker meldet eine **offene Produktentscheidung**. Dann sieht der Mensch nur die
-     Fragen.
-  2. Der Spec-PR **ändert oder streicht ein bestehendes REQ**. Diese Abschwächungen dürfen nicht
-     ohne Menschen durch; ein Agent könnte sonst seine eigene Vorgabe aufweichen. Neue REQs und
-     neue Specs gelten nicht als Fall.
-  3. Die Änderung ist **sicherheitsrelevant**, erkannt an konfigurierten Pfaden.
-- **Nicht mehr:** Eine reine Schemaänderung ist kein Grund für einen Lese-Stopp (Entscheidung des
-  Maintainers, #46).
-
-## Begriffe
-
-- **Spec-Kritiker:** neue Station `spec-critic`, ein frischer, nur lesender Subagent. Er prüft die
-  ganze Spec gegen ihre Grundlage.
-- **Grundlage:** das Issue (Text und Kommentare) und die Dokumente, die die Spec in ihrem Kopf
-  nennt. Dazu die `constitution.md` des Ziel-Repos, falls vorhanden.
-- **Offene Entscheidung:** eine Stelle, an der die Grundlage mehrere Lesarten zulässt, die zu
-  einem für Nutzer verschiedenen Ergebnis führen, und an der die Spec keine Entscheidung des
-  Menschen nennt.
-- **Sicherheitspfade:** Globs aus `.devloop/config.json`, Feld `specReview.globs`, gelesen aus
-  der Basis.
+1. **Lokal bis zum Schluss.**
+   - Diese Schritte laufen lokal auf dem Feature-Branch: `specify`, `spec-critic` (mit
+     Rückkante an `specify`), `spec-to-tests`, optional `spec-to-twin`, `implement`, die Gates
+     (advisorisch) und `critic`.
+   - Es gibt keinen Push und keinen PR davor.
+2. **Ein PR am Ende.**
+   - Branch `devloop/spec/<slug>`. Damit greifen die heutigen CI-Regeln für Spec-Änderungen
+     unverändert: Review durch die CODEOWNERS ist Pflicht, `verify-unskip` ist No-op.
+   - Das Review des Menschen ist die Abnahme, für jedes Tier. Auch bei T0/T1 gibt es keinen
+     Auto-Merge ohne Review, weil der PR eine Spec-Änderung enthält.
+3. **Trennung von Tests und Code lokal.**
+   - Der Treiber merkt sich den Commit, in dem `spec-to-tests` die Tests geschrieben hat.
+   - Vor dem PR prüft er mit `verify-unskip` gegen diesen Commit.
+   - Schutz gegen ein bewusstes Umschreiben der Historie bietet nur das Review am Ende (bewusst
+     akzeptiert, Tobias 2026-11-30).
+4. **Lokaler Stopp nur bei offener Produktentscheidung.**
+   - Der Mensch antwortet im Chat.
+   - `specify` trägt die Antwort in die Spec ein.
+   - Das Review am Ende zeigt sie mit.
+5. **Was der PR dem Review mitgibt.**
+   - REQ-Delta gegen die Basis,
+   - Treffer auf Sicherheitspfade,
+   - offene Befunde des Spec-Kritikers,
+   - Annahmen der Spec,
+   - Ledger des Implementierungs-Kritikers,
+   - gegebenenfalls die Smoke-Abnahme.
 
 ## Anforderungen (EARS)
 
-### Spec-Kritiker und Rückkante
+### Spec-Kritik
 
-- **REQ-SPECKRIT-1** *(event-driven)* — Wenn `specify` eine Spec erzeugt oder als `anforderung`
-  geändert hat, soll der Treiber vor `spec-to-tests` die Station `spec-critic` starten
-  (`SPAWN_STATION spec-critic`).
-- **REQ-SPECKRIT-2** *(ubiquitous)* — `spec-critic` soll wortgleich nach Kategorien, Schwere-Regel
-  und Zitatpflicht aus `docs/2026-11-29-spec-kritiker-liste-protokoll.md`, Anhang A, prüfen.
-  Zusätzlich gibt es die Kategorie `offene_entscheidung`. Jeder Befund dieser Kategorie nennt
-  2–4 Optionen, je eine Folge für Nutzer und eine Empfehlung. Die Ausgabe folgt einem Schema; ein
-  CLI `spec-critic-verdict` prüft sie.
+- **REQ-SPECKRIT-1** *(event-driven)* — Wenn `specify` eine Spec erzeugt oder geändert hat, soll
+  der Treiber vor `spec-to-tests` die Station `spec-critic` starten.
+- **REQ-SPECKRIT-2** *(ubiquitous)* — `spec-critic` soll prüfen nach Kategorien, Schwere-Regel und
+  Zitatpflicht aus Anhang A von `docs/2026-11-29-spec-kritiker-liste-protokoll.md` (wortgleich).
+  - Zusätzlich gibt es die Kategorie `offene_entscheidung` mit 2–4 Optionen (je mit Folge) und
+    einer Empfehlung.
+  - Die CLI `spec-critic-verdict` prüft die Ausgabe gegen ein Schema.
 - **REQ-SPECKRIT-3** *(event-driven)* — Wenn das Verdikt mindestens einen `blocker` der Kategorien
   `widerspruch`, `luecke` oder `nicht_verlangt` enthält, soll der Treiber `specify` im
-  Amend-Modus mit diesen Befunden starten und danach erneut `spec-critic`. Das gilt höchstens 2
-  Runden lang.
-- **REQ-SPECKRIT-4** *(event-driven)* — Wenn nach 2 Runden noch `blocker` offen sind, soll der
-  Treiber weiterlaufen und die offenen Befunde in den Spec-PR-Body und in die Abnahmeanleitung
-  übernehmen (REQ-ABNAHME-1). Sie halten die Kette nicht an.
-- **REQ-SPECKRIT-5** *(unwanted)* — Wenn `spec-critic` kein gültiges Verdikt liefert (Abbruch oder
-  Schemafehler nach einer Wiederholung), soll der Treiber am bisherigen Spec-Review-Stopp halten
-  (fail-closed).
+  Amend-Modus mit diesen Befunden starten und danach erneut `spec-critic`. Das geschieht
+  höchstens 2-mal.
+- **REQ-SPECKRIT-4** *(event-driven)* — Wenn nach der dritten Kritik-Runde noch `blocker` offen
+  sind, soll der Treiber weiterlaufen. Die offenen Befunde gehen in den PR-Body (REQ-PR-2).
+- **REQ-SPECKRIT-5** *(unwanted)* — Wenn `spec-critic` auch nach einer Wiederholung kein gültiges
+  Verdikt liefert, soll der Treiber lokal anhalten (`STOP_FOR_HUMAN spec-review`) und den Grund
+  nennen. Der Mensch entscheidet im Chat: weiter oder abbrechen.
 
-### Wann der Mensch die Spec sieht
+### Lokaler Ablauf
 
-- **REQ-ENTSCHEID-1** *(event-driven)* — Wenn das letzte gültige Verdikt mindestens eine
-  `offene_entscheidung` enthält, soll der Treiber nach dem Öffnen des Spec-PR mit
-  `STOP_FOR_HUMAN decision` halten.
-  - Der Spec-PR-Body listet höchstens 5 Fragen mit Optionen und Empfehlung.
-  - Der Mensch antwortet per Review: Approve übernimmt die Empfehlungen, „Changes requested“ mit
-    Antworten führt zu `specify` im Amend-Modus.
-- **REQ-ENTSCHEID-2** *(unwanted)* — Wenn mehr als 5 offene Entscheidungen bleiben, soll der
-  Treiber statt `decision` am vollen `spec-review`-Stopp halten. So viele Unklarheiten bedeuten,
-  dass das Issue nicht geklärt war.
-- **REQ-ENTSCHEID-3** *(event-driven)* — Wenn der Spec-PR ein bestehendes REQ ändert oder streicht
-  (`req-delta`: `changed` oder `removed` nicht leer, gemessen gegen die Basis), soll der Treiber
-  am `spec-review`-Stopp halten. Dasselbe gilt, wenn ein Sicherheitspfad betroffen ist
-  (REQ-SICHER-1).
-- **REQ-ENTSCHEID-4** *(event-driven)* — Wenn keiner der Fälle aus REQ-ENTSCHEID-1 bis -3 vorliegt,
-  soll der Treiber den Spec-PR ohne menschliche Freigabe mergen (`MERGE_SPEC_PR`), sobald die
-  erforderlichen Checks grün sind.
+- **REQ-LOKAL-1** *(ubiquitous)* — Der Treiber soll keine Aktion mehr erzeugen, die vor dem Ende
+  der Kette pusht oder einen PR öffnet.
+  - Wegfallen: `OPEN_SPEC_PR`, `MERGE_SPEC_PR` und der Draft-PR von `implement`.
+  - `RUN_GATES` lässt die Gates lokal laufen (advisorisch). Autoritativ bleibt die CI auf dem
+    PR (REQ-PR-1).
+- **REQ-LOKAL-2** *(event-driven)* — Wenn `spec-to-tests` fertig ist, soll der Executor den Commit
+  mit den Tests als `testsCommit` im Zustand festhalten.
+- **REQ-LOKAL-3** *(unwanted)* — Wenn `verify-unskip <repo> <testsCommit> devloop/<slug>` vor dem
+  PR eine Verletzung oder einen Lesefehler meldet, soll der Treiber keinen PR öffnen. Die
+  Verletzung geht als Defektsignal in eine neue `implement`-Runde (`RE_GEN`).
+- **REQ-LOKAL-4** *(event-driven)* — Wenn das letzte gültige Verdikt des Spec-Kritikers 1–5
+  `offene_entscheidung` enthält, soll der Treiber lokal mit `STOP_FOR_HUMAN decision` halten.
+  - Fragen, Optionen und Empfehlung stehen im Chat.
+  - Die Antwort im Chat gibt `specify` (Amend-Modus) weiter. `specify` trägt sie unter
+    „Entscheidungen des Menschen“ ein.
+  - Danach läuft die Kette ohne neuen Stopp weiter. Bei mehr als 5 offenen Entscheidungen
+    gibt es statt dessen den Stopp `spec-review` mit dem Hinweis, dass das Issue nicht geklärt
+    war.
+- **REQ-LOKAL-5** *(ubiquitous)* — Den Laufzustand (DriverState, `testsCommit`, Ledger, Runden des
+  Spec-Kritikers) soll der Executor nach jedem Schritt unter
+  `$(git rev-parse --git-common-dir)/devloop/<slug>.json` speichern. Das liegt nicht im Repo,
+  ist aber für alle Worktrees sichtbar.
+  - `resume <slug>` setzt einen lokalen Lauf aus dieser Datei fort.
+  - Läufe mit offenem PR rekonstruiert `resume <pr>` weiter aus GitHub.
 
-### Sicherheit
+### Der PR am Ende
 
-- **REQ-SICHER-1** *(event-driven)* — Wenn ein Pfad, den die Spec unter „Berührte Pfade“ nennt
-  oder den der Spec-PR ändert, einen Glob aus `specReview.globs` der Basis trifft, soll die
-  Änderung als sicherheitsrelevant gelten.
-  - Fehlt das Feld, gilt der Default `["**/auth/**", "**/security/**", "**/payment/**"]`.
-  - Ist das Feld ungültig, gilt alles als sicherheitsrelevant (fail-closed).
-- **REQ-SICHER-2** *(unwanted)* — Wenn ein Impl-PR Pfade aus `specReview.globs` ändert und die
-  zugehörige Spec ohne menschliche Freigabe gemergt wurde, soll `verify-review` für diesen PR
-  eine gültige menschliche Approval verlangen, unabhängig vom Tier. Ohne Approval meldet es
-  `pending`, bei ungültiger Approval schlägt es fehl. Das fängt Specs ab, die ihre berührten
-  Pfade zu knapp angeben.
-- **REQ-SICHER-3** *(ubiquitous)* — `specify` soll die geplanten Pfade unter der Überschrift
-  „Berührte Pfade“ aufführen. Daraus leitet es weiterhin das Tier ab.
+- **REQ-PR-1** *(event-driven)* — Wenn der Implementierungs-Kritiker akzeptiert hat und, falls für
+  das Tier eingeschaltet, Smoke bestanden ist, soll der Treiber `OPEN_PR` ausgeben.
+  - Der Executor pusht `devloop/spec/<slug>` und öffnet einen PR (nicht Draft) mit Spec, Tests,
+    Code und Messdatei.
+  - Rote CI-Gates gehen als Defektsignal in `RE_GEN`, wie bisher.
+- **REQ-PR-2** *(ubiquitous)* — Der PR-Body soll enthalten:
+  - REQ-Delta gegen die Basis (`req-delta`),
+  - Treffer auf Sicherheitspfade (`spec-review-need`, informativ),
+  - offene Befunde des Spec-Kritikers,
+  - die Annahmen der Spec,
+  - die im Chat getroffenen Entscheidungen,
+  - die Ledger-Tabelle.
+  - Fehlt einer der Teile, steht dort „keine“.
+- **REQ-PR-3** *(ubiquitous)* — Nach `OPEN_PR` soll der Treiber für **jedes** Tier am Stopp
+  `merge-review` halten. Er mergt erst, wenn ein Mensch per GitHub-Review freigibt
+  (`verify-review`, unverändert). T3 behält `t3-merge`.
+- **REQ-PR-4** *(event-driven)* — Wenn der Mensch im PR-Review Änderungen anfordert, soll der
+  Treiber die Rückkante wählen: an `specify`, wenn das Review die Spec betrifft, sonst an
+  `implement`. Danach geht es erneut durch Kritik und Gates, und er pusht auf denselben PR.
 
-### CI-Anker
+### Sicherheitspfade (nur Hinweis)
 
-- **REQ-SPECGATE-10** *(event-driven)* — Wenn `verify-review` einen Spec-PR (`devloop/spec/*`)
-  prüft, soll es eine menschliche Approval nur verlangen, wenn eine dieser Bedingungen gilt:
-  - REQ-ENTSCHEID-3 trifft zu (REQ geändert oder gestrichen, oder Sicherheitspfad);
-  - der PR-Body trägt die Marke `devloop:decision-open`, die der Treiber bei REQ-ENTSCHEID-1/-2
-    setzt.
+- **REQ-SICHER-1** *(ubiquitous)* — `spec-review-need` soll Treffer auf `specReview.globs` (aus
+  `.devloop/config.json` der Basis) melden.
+  - Default: `["**/auth/**","**/security/**","**/payment/**"]`.
+  - Ist das Feld ungültig, gilt alles als Treffer.
+  - Das Ergebnis steht im PR-Body (REQ-PR-2) und hält die Kette nicht an. Das Review am Ende
+    ist für jede Änderung Pflicht.
+- **REQ-SICHER-2** *(ubiquitous)* — `specify` soll die geplanten Pfade unter „## Berührte Pfade“
+  aufführen.
 
-  Sonst gilt die Spec-Änderung als freigegeben, und es zählt das Tier aus dem Diff.
-  REQ-SPECGATE-2/3 (Spec-Pfade durch CODEOWNERS der Basis gedeckt) bleiben unverändert, damit die
-  Fälle mit Approval-Pflicht serverseitig durchsetzbar bleiben.
-- **REQ-SPECGATE-11** *(unwanted)* — Wenn ein Impl-PR einen Spec-Pfad ändert, soll weiterhin
-  REQ-SPECGATE-1..4 gelten (menschliche Approval). Ausgenommen ist eine Änderung, die
-  `spec-amend-class` als `nachtrag` einstuft. Die Weiche für Spec-Änderungen auf dem Impl-Branch
-  bleibt damit unverändert.
+### CI
 
-### Abnahme als Haupttor
-
-- **REQ-ABNAHME-1** *(ubiquitous)* — Die Abnahmeanleitung (Station `smoke`) und, wenn `smoke` für
-  das Tier aus ist, der PR-Body des Impl-PR sollen einen Abschnitt „Hinweise des Spec-Kritikers“
-  enthalten. Dort stehen die nach REQ-SPECKRIT-4 offenen Befunde und die Annahmen der Spec.
-- **REQ-ABNAHME-2** *(ubiquitous)* — Der Merge-Stopp für T2 und T3 bleibt unverändert. T0 und T1
-  mergen weiter automatisch.
+- **REQ-CI-1** *(ubiquitous)* — `verify-review`, `verify-unskip` und die Action bleiben
+  unverändert.
+  - Der End-PR läuft auf `devloop/spec/*`. Damit gilt REQ-SPECGATE-1..9: Review Pflicht,
+    CODEOWNERS-Deckung der Spec-Pfade Pflicht.
+  - `verify-unskip` ist dort No-op.
+  - Ein späterer PR ohne Spec-Änderung (`devloop/<slug>`) wird von `verify-unskip` weiter voll
+    geprüft.
 
 ### Messung im Betrieb
 
-- **REQ-MESS-1** *(ubiquitous)* — Jede Runde des Spec-Kritikers wird festgehalten. Der Treiber
-  schreibt sie im Spec-PR nach `.devloop/spec-kritik/<slug>.json`: Runde, Befunde, Kategorien,
-  Schwere und ob ein Stopp ausgelöst wurde.
-- **REQ-MESS-2** *(event-driven)* — Wenn später für dieselbe Spec eine Rückkante an `specify`
-  entsteht (Review mit Änderungswünschen am Merge-Stopp oder eine Spec-Änderung nach dem
-  Merge), soll `specify` in derselben Datei einen Eintrag ergänzen:
-  - welches REQ betroffen ist;
-  - ob ein früherer Kritiker-Befund dieses REQ nannte (ja/nein, mit Befundnummer).
-
-  Das Urteil, ob der Fehler „schon in der Spec steckte“, trifft der Mensch bei der Auswertung,
-  nicht der Agent.
+- **REQ-MESS-1** *(ubiquitous)* — Jede Kritik-Runde des Spec-Kritikers soll im PR in
+  `.devloop/spec-kritik/<slug>.json` stehen: Runde, Befunde, Zähler, und ob ein lokaler Stopp
+  ausgelöst wurde.
+- **REQ-MESS-2** *(event-driven)* — Wenn eine Rückkante nach REQ-PR-4 an `specify` geht oder
+  später eine Spec-Änderung für denselben Slug kommt, soll `specify` dort ergänzen:
+  - das betroffene REQ,
+  - ob ein früherer Befund des Spec-Kritikers es nannte, mit Befundnummer.
 
 ### Doku und Version
 
-- **REQ-SPECKRIT-DOKU** *(ubiquitous)* — Diese Stellen sollen den neuen Ablauf beschreiben:
-  - `skills/loop/SKILL.md`, `skills/specify/SKILL.md`, `skills/resume/SKILL.md`;
-  - `agents/devloop-specify.md`, neu `agents/devloop-spec-critic.md`;
-  - `USAGE.md`, mit Upgrade-Hinweis: Ziel-Repos behalten ihre CODEOWNERS-Deckung der
-    Spec-Pfade und können `specReview.globs` setzen.
-
-  `specify` soll im Normalfall keine Fragen stellen und Kleinigkeiten unter „Annahmen“
-  festhalten. Version 0.18.0.
+- **REQ-DOKU-1** *(ubiquitous)* — Diese Dateien sollen den neuen Ablauf beschreiben:
+  `skills/loop`, `skills/specify`, `skills/resume`, `skills/spec-critic` (neu),
+  `agents/devloop-specify.md`, `agents/devloop-spec-critic.md` (neu), `agents/devloop-implement.md`
+  (kein PR mehr), `agents/devloop-smoke.md` und `USAGE.md`.
+  - `specify` stellt im Normalfall keine Fragen und hält Kleinigkeiten unter „## Annahmen“
+    fest.
+  - `USAGE.md` beschreibt:
+    - die Änderung für Ziel-Repos (keine neue Pflicht; Spec-Pfade bleiben in CODEOWNERS);
+    - dass T0/T1 nicht mehr automatisch mergen;
+    - `specReview.globs`.
+  - Version 0.18.0.
 
 ## Geänderte Erwartungen bestehender Tests
 
-- `test/core/driver.test.ts`: „spec-review stop is not skippable“ (`:54`) und „spec-review is
-  required for EVERY tier“ (`:64`) werden auf die neuen Bedingungen umgestellt. Die
-  Gegenproben bleiben: Bei REQ-Änderung, Sicherheitspfad, ungültigem Verdikt oder mehr als 5
-  offenen Entscheidungen ist der Stopp nicht überspringbar.
-- `test/core/driver.test.ts:42,49`: Zwischen `specified` und `spec-to-tests` liegt jetzt
-  `spec-critic`.
-- `test/cli/verify-review-spec.test.ts`: Fälle, die für einen neuen Spec-PR ohne REQ-Änderung
-  eine Approval verlangen (u. a. `:73`, `:154-190`), werden nach REQ-SPECGATE-10 umgestellt. Die
-  Fälle zu ungedeckten Spec-Pfaden (`:137`) bleiben.
-- `test/artifacts.test.ts:88`: Die Prüfung auf den Spec-PR-Fluss im Loop-Skill bekommt zusätzlich
-  `spec-critic`.
-- Alle übrigen Tests bleiben grün.
+- `test/core/driver.test.ts`:
+  - Phasen und Aktionen rund um `OPEN_SPEC_PR`/`MERGE_SPEC_PR`/`spec-pr-open`
+    (`:42`, `:49`, `:54`, `:59`, `:64`, `:138`, `:156`, `:160`) werden auf den lokalen Ablauf
+    umgestellt.
+  - T0/T1 → `DONE` nach Auto-Merge (`:108` ff.) wird zu `merge-review`.
+- `test/core/resume.test.ts:77,83,89` (Spec-PR-Phasen) werden auf den End-PR umgestellt. Dazu kommt
+  der lokale Resume über die Zustandsdatei.
+- `test/artifacts.test.ts:88`: Der Loop-Skill beschreibt `OPEN_PR` auf `devloop/spec/<slug>`
+  statt `OPEN_SPEC_PR`/`MERGE_SPEC_PR`.
+- `test/core/smoke-driver.test.ts`: `MARK_READY` entfällt; Smoke läuft vor `OPEN_PR`.
+- **CI-Tests bleiben unverändert grün:** `verify-review*`, `verify-unskip*`,
+  `precondition-action`.
 
 ## Detektoren (Wirkung) und Mutationsproben
 
-- **Treiber, Zustandsfolgen:**
-  - Verdikt ohne `blocker` und ohne `offene_entscheidung` → `MERGE_SPEC_PR` ohne
-    `humanApprovals`.
-  - `blocker` → `SPAWN_STATION specify`, nach 2 Runden weiter.
-  - `offene_entscheidung` → `STOP_FOR_HUMAN decision`.
-  - REQ geändert → `STOP_FOR_HUMAN spec-review`.
-  - Ungültiges Verdikt → `spec-review`.
-- **`verify-review`, echte Git-Repos:**
-  - neuer Spec-PR ohne REQ-Änderung, ohne Approval → `ok`, nicht `pending`;
-  - Spec-PR mit geändertem REQ → `pending`;
-  - Spec-PR mit Marke `devloop:decision-open` → `pending`;
-  - Impl-PR auf Sicherheitspfad ohne Approval → `pending`.
+- **Treiber:**
+  - Keine Folge von `nextAction` erreicht vor `OPEN_PR` eine Push- oder PR-Aktion
+    (Eigenschaftstest über alle Phasen).
+  - `spec-critic` nach `specify`.
+  - Rückkante höchstens 2-mal.
+  - `decision` bei 1–5, `spec-review` bei > 5 und bei ungültigem Verdikt.
+  - `merge-review` für T0–T2 nach `OPEN_PR`.
+- **Lokale Trennung:** Gegen ein echtes Git-Repo mit `testsCommit` gilt:
+  - Ein geänderter Assert ergibt keinen `OPEN_PR`, sondern `RE_GEN`.
+  - Nur `.skip` entfernt ergibt `OPEN_PR`.
 - **Mutationen, die rot werden müssen:**
   - Rundenlimit entfernt;
-  - `removed` aus der REQ-Prüfung genommen;
-  - Default von `specReview.globs` leer;
-  - fail-closed bei ungültigem Verdikt entfernt;
-  - Marke `devloop:decision-open` ignoriert.
+  - `merge-review` für T0/T1 entfernt (Auto-Merge zurück);
+  - `verify-unskip`-Prüfung vor `OPEN_PR` übersprungen;
+  - `OPEN_PR` vor dem akzeptierten Kritiker;
+  - fail-closed bei ungültigem Verdikt entfernt.
 
 ## Kritiker-Abbruchbedingung (vor dem Start festgelegt)
 
 - Höchstens 2 Runden.
-- Blockierend ist nur ein falsches Verhalten auf einem realen Nutzungspfad: ein Spec-PR, der in
-  einem der Repos bsk, obol, carrera-planer oder devloop
-  - ohne Menschen durchkäme, obwohl er ein REQ ändert, streicht oder einen Sicherheitspfad trifft,
-  - oder ohne Grund anhielte.
-
-  Gemessen wird an den dort gemergten Spec-PRs.
+- Blockierend ist nur ein falsches Verhalten auf einem realen Nutzungspfad:
+  - eine Kette, die ohne menschliches Review mergen würde;
+  - eine Kette, die vor dem Ende pusht oder einen PR öffnet;
+  - ein Testbruch, der die lokale Trennung passiert.
 - Konstruierte Randfälle sind Grenzen.
 
 ## Bekannte Grenzen
 
-- **Kritiker findet nicht alles:** Der Spec-Kritiker fand in den Experimenten etwa 60 % der
-  eingeschleusten Fehlauslegungen. Den Rest muss die Abnahme des Ergebnisses oder eine spätere
-  Rückkante finden.
-- **Sicherheitspfade sind eine Pfadregel:** Eine sicherheitsrelevante Änderung außerhalb der
-  konfigurierten Globs erkennt die Regel nicht.
-- **Neue REQs ohne Menschen:** Neue REQs gehen ohne Menschen durch. Ein Agent kann damit Umfang
-  hinzufügen, aber nichts abschwächen. Zusätzlicher Umfang fällt in der Abnahme auf.
-- **Ehemalige Gründe für den Stopp:** Diese Änderung hebt REQ-SPECGATE-1 für neue Specs ohne
-  REQ-Änderung auf. Der Schutz aus #4 (Spec-PR mergt bei T0/T1 ohne Review) ist damit für diesen
-  Fall gewollt aufgehoben.
-- **Globale Regel des Maintainers:** Die Regel „harter Spec-Stopp“ in `~/.claude/CLAUDE.md` wird
+- **Lokale Trennung ist schwächer als die heutige CI-Prüfung.** Ein Agent, der die Historie
+  umschreibt, kann sie umgehen. Das Review am Ende ist die einzige serverseitige Absicherung
+  (bewusst akzeptiert).
+- **Spec-Kritiker findet nicht alles.** Er fand in den Experimenten etwa 60 % der eingebauten
+  Fehlauslegungen. Den Rest muss das Review am Ende oder eine spätere Rückkante finden.
+- **T0/T1 mergen nicht mehr automatisch.** Jede devloop-Änderung trägt eine Spec und braucht
+  deshalb ein Review.
+- **Kein Zwischenstand auf GitHub.** Ein abgebrochener Lauf existiert nur lokal (Zustandsdatei,
+  Branch). Geht die Maschine verloren, ist er weg.
+- **Globale Regel des Maintainers.** Die Regel „harter Spec-Stopp“ in `~/.claude/CLAUDE.md` wird
   nach der Umsetzung angepasst, nicht in dieser Spec.
 
 ## Folge-Issues
 
-- Auswertung der Messdaten (REQ-MESS-*), sobald 10 Features damit gelaufen sind.
+- Messdaten auswerten (REQ-MESS-*), sobald 10 Features damit gelaufen sind.
