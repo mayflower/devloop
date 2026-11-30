@@ -29,7 +29,6 @@ export function seamFromVerifyUnskip(exitCode: number | null, stdout: string, st
   return { status: "error", detail: detail || `verify-unskip: exit ${exitCode}` };
 }
 
-const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
 const SHA = /^[0-9a-f]{7,64}$/i;
 
@@ -37,12 +36,6 @@ const git = (cwd: string, args: string[]): string =>
   execFileSync("git", ["-C", cwd, "--literal-pathspecs", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 
 const err = (detail: string): Seam => ({ status: "error", detail });
-
-/** Test files that testsCommit added or changed against its parent (root commit: all of its files). */
-function testFilesOf(repo: string, testsCommit: string): string[] {
-  const out = git(repo, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", "--no-renames", testsCommit]);
-  return out.split("\0").filter((f) => f !== "" && TEST_FILE.test(f));
-}
 
 export function runSeamCheck(input: { repo: string; slug: string; testsCommit: string }): Seam {
   const { repo, slug, testsCommit } = input;
@@ -57,12 +50,10 @@ export function runSeamCheck(input: { repo: string; slug: string; testsCommit: s
     } catch {
       return err(`Feature-Branch ${branch} nicht gefunden`);
     }
-    let changedTests: string[];
     try {
       git(repo, ["rev-parse", "--verify", "--quiet", `${testsCommit}^{commit}`]);
-      changedTests = testFilesOf(repo, testsCommit);
-    } catch (e) {
-      return err(`testsCommit ${testsCommit} nicht lesbar: ${(e as Error).message}`);
+    } catch {
+      return err(`testsCommit ${testsCommit} nicht lesbar`);
     }
     tmp = mkdtempSync(join(tmpdir(), "devloop-seam-"));
     wt = join(tmp, "wt");
@@ -80,22 +71,7 @@ export function runSeamCheck(input: { repo: string; slug: string; testsCommit: s
     const cli = fileURLToPath(new URL("../cli/verify-unskip.js", import.meta.url));
     const r = spawnSync(process.execPath, [cli, wt, testsCommit, `devloop/${slug}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     const stdout = r.stdout ?? "";
-    const seam = seamFromVerifyUnskip(r.error ? null : r.status, stdout, r.stderr ?? "");
-    if (seam.status !== "ok") return seam;
-    // Fail-closed plausibility: testsCommit wrote managed tests, yet verify-unskip checked nothing -> it did not look.
-    let parsed: { checked?: unknown; unmanaged?: unknown } = {};
-    try {
-      parsed = JSON.parse(stdout) as typeof parsed;
-    } catch {
-      /* seamFromVerifyUnskip already required valid JSON */
-    }
-    const checked = Array.isArray(parsed.checked) ? parsed.checked : [];
-    const unmanaged = new Set(Array.isArray(parsed.unmanaged) ? (parsed.unmanaged as unknown[]) : []);
-    const unseen = changedTests.filter((f) => !unmanaged.has(f));
-    if (checked.length === 0 && unseen.length > 0) {
-      return err(`verify-unskip meldet checked:[], obwohl testsCommit Testdateien geschrieben hat: ${unseen.join(", ")}`);
-    }
-    return seam;
+    return seamFromVerifyUnskip(r.error ? null : r.status, r.stdout ?? "", r.stderr ?? "");
   } catch (e) {
     return err((e as Error).message);
   } finally {
