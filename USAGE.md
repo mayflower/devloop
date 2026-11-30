@@ -134,7 +134,7 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
 Die CODEOWNERS-Deckung der Spec-Pfade bleibt nötig (`verify-review` unverändert: REQ-SPECGATE-1..9), und `specReview.globs`
 (s. o.) ist optional. Was sich ändert:
 - Es gibt **keinen Spec-PR** mehr. Der eine PR am Ende läuft auf `devloop/spec/<slug>` und enthält Spec, Tests, Code und die
-  Messdatei `.devloop/spec-kritik/<slug>.json`. Als Spec-Änderung braucht er für **jedes Tier** ein menschliches Review.
+  Messdatei `spec-kritik.json` (im Verzeichnis der Spec, neben `spec.md`). Als Spec-Änderung braucht er für **jedes Tier** ein menschliches Review.
 - **T0/T1 mergen nicht mehr automatisch**, weil jede devloop-Änderung eine Spec trägt. (Ein späterer PR ohne Spec-Änderung auf
   `devloop/<slug>` verhält sich wie bisher, inkl. `verify-unskip`.)
 - Die Trennung von Tests und Code prüft der Driver **lokal** (`verify-unskip` gegen den Commit mit den Tests). Wer die
@@ -156,12 +156,12 @@ Was passiert (lokal, ein PR am Ende; der Driver gehorcht dem getesteten Kern, tr
    **spec-critic** (frischer, nur lesender Subagent) prüft die ganze Spec gegen Issue, genannte Dokumente und
    `constitution.md`. Blocker (`widerspruch`, `luecke`, `nicht_verlangt`) gehen per Rückkante an `specify`, höchstens
    2 Runden; danach laufen offene Befunde weiter und landen im PR-Body. Jede Runde steht in
-   `.devloop/spec-kritik/<slug>.json` (Messung).
+   `spec-kritik.json` im Verzeichnis der Spec (Messung).
    **▣ Lokaler Stopp nur bei offener Produktentscheidung:** 1 bis 5 `offene_entscheidung` → der Driver fragt dich im Chat
    (nur die Fragen, mit Optionen, Folge für Nutzer und Empfehlung); `specify` trägt deine Antwort unter „Entscheidungen des
    Menschen“ ein. Mehr als 5 oder kein gültiges Verdikt des Kritikers → Stopp `spec-review` mit Grund (weiter oder abbrechen).
 3. **spec-to-tests** (eigener Subagent) → zu jeder `REQ-`-ID **vollständige, aber `.skip`'te** Tests
-   (nach EARS-Typ). Der Commit wird als `testsCommit` gemerkt.
+   (nach EARS-Typ). Der Commit nach der **letzten Test-Station** (bei `twin.enabled` erst nach `spec-to-twin`) wird als `testsCommit` gemerkt.
    - *(optional, nur bei `.devloop` `twin.enabled`)* **spec-to-twin** läuft als **eigener** Subagent
      (sieht die Tests **nicht**) und legt ein unabhängiges Verhaltens-**Orakel** dazu: triviales
      Referenzmodell + REQ-getaggte Invarianten + Adapter + fast-check `modelRun`, `.skip`'t, im
