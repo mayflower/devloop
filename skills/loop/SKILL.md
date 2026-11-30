@@ -38,7 +38,7 @@ echo '<roh>' | node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/spec-critic-verdict.js --ro
 
 **Lokale Stopps (nur hier hält die Kette vor dem PR an).**
 - `STOP_FOR_HUMAN decision` (1 bis 5 `offene_entscheidung`): zeig dem Menschen im Chat **nur die Fragen** mit Optionen, Folge für Nutzer und Empfehlung. Seine Antwort gibst du `specify` im Amend-Modus; `specify` trägt sie unter „Entscheidungen des Menschen“ ein. Dann `humanApprovals["decision"] = true` und `specCritic.openDecisions = 0` (ohne neue Kritik-Runde); die Kette läuft ohne weiteren Stopp.
-- `STOP_FOR_HUMAN spec-review` (mehr als 5 offene Entscheidungen: das Issue war nicht geklärt; oder kein gültiges Verdikt nach einer Wiederholung): nenn den Grund. Der Mensch entscheidet im Chat, weiter oder abbrechen; bei „weiter“ `humanApprovals["spec-review"] = true`.
+- `STOP_FOR_HUMAN spec-review` (mehr als 5 offene Entscheidungen: das Issue war nicht geklärt; oder **fail-closed**: kein gültiges Spec-Kritik-Verdikt nach einer Wiederholung, nie als „keine Befunde“ gelesen): nenn den Grund. Der Mensch entscheidet im Chat, weiter oder abbrechen; bei „weiter“ `humanApprovals["spec-review"] = true`.
 
 **Messdatei (REQ-MESS-1).** Du legst `.devloop/spec-kritik/<slug>.json` an (landet im PR): `{"slug","stopp","runden":[{"runde","blocker","offeneEntscheidungen","befunde":[…]}],"rueckkanten":[]}` mit **jeder** Kritik-Runde; `stopp` = `"keiner"`, `"decision"` oder `"spec-review"`, je nachdem, ob und welcher lokale Stopp ausgelöst wurde. Rückkanten trägt später `specify` nach.
 

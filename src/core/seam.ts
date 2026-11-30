@@ -7,7 +7,18 @@ export type Seam = { status: "ok" } | { status: "violation" | "error"; detail: s
 
 export function seamFromVerifyUnskip(exitCode: number | null, stdout: string, stderr: string): Seam {
   const detail = [stdout.trim(), stderr.trim()].filter((x) => x !== "").join("\n");
-  if (exitCode === 0) return { status: "ok" };
-  if (exitCode === 1) return { status: "violation", detail: detail || "verify-unskip: exit 1" };
+  let parsed: { ok?: unknown; violations?: unknown } | undefined;
+  try {
+    const v: unknown = JSON.parse(stdout);
+    if (v && typeof v === "object" && !Array.isArray(v)) parsed = v as { ok?: unknown; violations?: unknown };
+  } catch {
+    /* no JSON -> never ok */
+  }
+  // Fail-closed: only exit 0 AND ok:true is ok; exit 1 AND a non-empty violations array is a violation;
+  // everything else (read error, exit 1 without violations, exit 0 with ok:false, no JSON) is an error.
+  if (exitCode === 0 && parsed?.ok === true) return { status: "ok" };
+  if (exitCode === 1 && Array.isArray(parsed?.violations) && parsed.violations.length > 0) {
+    return { status: "violation", detail };
+  }
   return { status: "error", detail: detail || `verify-unskip: exit ${exitCode}` };
 }
