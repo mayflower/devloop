@@ -92,6 +92,10 @@ const invalid: Array<[string, string]> = [
   ["offene_entscheidung ohne empfehlung", raw([D({ empfehlung: undefined })])],
   ["offene_entscheidung mit leerer empfehlung", raw([D({ empfehlung: "" })])],
   ["Option ohne folge", raw([D({ optionen: [{ option: "a" }, { option: "b", folge: "x" }] })])],
+  ["Prosa vor dem JSON", "Hier mein Ergebnis:\n" + raw([])],
+  ["Prosa nach dem JSON", raw([]) + "\nViel Erfolg!"],
+  ["Prosa vor dem Zaun", "Ergebnis:\n```json\n" + raw([]) + "\n```"],
+  ["Prosa nach dem Zaun", "```json\n" + raw([]) + "\n```\nDanke"],
   ["ein gueltiger und ein ungueltiger Befund (alles oder nichts)", raw([F(), F({ kategorie: "meinung" })])],
 ];
 
@@ -122,4 +126,11 @@ test("[REQ-SPECKRIT-2] blockers wird gezaehlt, nicht uebernommen: behaupteter Za
   const { out } = run(JSON.stringify({ blockers: 0, openDecisions: 0, findings: [F()] }));
   expect(out.status).toBe("completed");
   expect(out.blockers).toBe(1);
+});
+
+test("[REQ-SPECKRIT-2] genau ein umschliessender ```json-Zaun ist gueltig und liefert dieselben Zaehlwerte", () => {
+  const findings = [F(), D()];
+  const { status, out } = run("```json\n" + raw(findings) + "\n```\n");
+  expect(status).toBe(0);
+  expect(out).toMatchObject({ status: "completed", blockers: 1, openDecisions: 1 });
 });

@@ -294,3 +294,8 @@ test("[REQ-SICHER-2] Default-Globs gelten, wenn die Basis-config kein specReview
   expect(r.status).toBe(0);
   expect(r.out.pending).toBe(true);
 });
+
+test("[REQ-SPECGATE-10] Marke als Teilstring irgendwo im Body (mitten im Satz) -> pending", () => {
+  const repo = makeRepo({}, { [SPEC]: spec([A]) });
+  expect(run(repo, { ...specPr, prBody: "Vor der Marke devloop:decision-open und danach Text." }).out.pending).toBe(true);
+});

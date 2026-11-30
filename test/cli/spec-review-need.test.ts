@@ -215,11 +215,19 @@ for (const [name, g] of badGlobs) {
   });
 }
 
-test("[REQ-SICHER-1] Basis-config ist kein JSON -> fail-closed: securityPath true oder Exit 1 mit Hinweis auf die config, nie false", () => {
-  // Schnitt laesst offen, ob 'invalid' oder Exit 1 (siehe Bericht); beides ist fail-closed, false nicht.
+test("[REQ-SICHER-1] Basis-config ist kein JSON -> securityPath true, globsSource invalid, Exit 0", () => {
   const repo = makeRepo({ ".devloop/config.json": "{kaputt" }, { [SPEC_PATH]: spec([A]) });
   const r = run(repo, { diffPaths: [SPEC_PATH] });
-  expect(r.out?.securityPath === true || (r.status === 1 && r.stderr.includes(".devloop/config.json"))).toBe(true);
+  expect(r.status).toBe(0);
+  expect(r.out.securityPath).toBe(true);
+  expect(r.out.globsSource).toBe("invalid");
+});
+
+test("[REQ-ENTSCHEID-3] Spec im Arbeitsbaum nicht lesbar -> Exit 1, stderr nennt den Pfad", () => {
+  const repo = makeRepo({ [SPEC_PATH]: spec([A]) }, {});
+  const r = run(repo, { specPath: "specs/fehlt/spec.md" });
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("specs/fehlt/spec.md");
 });
 
 // ---------------------------------------------------------------- Lesefehler

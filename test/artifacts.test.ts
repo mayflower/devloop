@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 const has = (rel: string) => existsSync(resolve(root, rel));
 
-const STATIONS = ["specify", "spec-to-tests", "implement", "critic", "smoke"] as const;
+const STATIONS = ["specify", "spec-critic", "spec-to-tests", "implement", "critic", "smoke"] as const;
 
 function frontmatter(md: string): string {
   const m = md.match(/^---\n([\s\S]*?)\n---/);
