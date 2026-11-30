@@ -133,3 +133,12 @@ test("[REQ-LOKAL-1] agents spec-to-tests und specify nennen keinen Spec-PR mehr"
     expect(read(f), f).not.toMatch(/Spec-PR/);
   }
 });
+
+test("[REQ-PR-4] loop-Skill: nach RE_GEN aus pr-open wird die Phase auf implemented (bzw. specified) gesetzt, reviewDecision geloescht, der naechste Push kommt erst ueber OPEN_PR nach VERIFY_SEAM", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).toMatch(/pr-open[\s\S]{0,600}implemented/);
+  expect(md).toMatch(/specified/);
+  expect(md).toMatch(/reviewDecision[^\n]{0,200}(gel(ö|oe)scht|l(ö|oe)sch|zur(ü|ue)ck|entfern|reset)|(gel(ö|oe)scht|l(ö|oe)sch|zur(ü|ue)ck|entfern|reset)[^\n]{0,200}reviewDecision/i);
+  expect(md).toMatch(/OPEN_PR[^\n]{0,300}VERIFY_SEAM|VERIFY_SEAM[^\n]{0,300}OPEN_PR/);
+  expect(md).toMatch(/Push[^\n]{0,300}OPEN_PR|OPEN_PR[^\n]{0,300}Push/i);
+});

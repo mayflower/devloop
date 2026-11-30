@@ -114,8 +114,11 @@
   - Wegfallen: `OPEN_SPEC_PR`, `MERGE_SPEC_PR` und der Draft-PR von `implement`.
   - `RUN_GATES` lässt die Gates lokal laufen (advisorisch). Autoritativ bleibt die CI auf dem
     PR (REQ-PR-1).
-- **REQ-LOKAL-2** *(event-driven)* — Wenn `spec-to-tests` fertig ist, soll der Executor den Commit
-  mit den Tests als `testsCommit` im Zustand festhalten.
+- **REQ-LOKAL-2** *(event-driven)* — Wenn die letzte Station, die Tests schreibt, fertig ist, soll
+  der Executor den Commit mit den Tests als `testsCommit` im Zustand festhalten. Das ist
+  `spec-to-tests`, bei eingeschaltetem Twin `spec-to-twin`. (Geändert nach Kritikerrunde 2,
+  abgenommen 2026-11-30: Sonst meldet die Naht die Twin-Tests als neue Testdateien, und Repos mit
+  Twin, z. B. obol, kämen nie bis zum PR.)
 - **REQ-LOKAL-3** *(unwanted)* — Wenn `verify-unskip <repo> <testsCommit> devloop/<slug>` vor dem
   PR eine Verletzung oder einen Lesefehler meldet, soll der Treiber keinen PR öffnen. Die
   Verletzung geht als Defektsignal in eine neue `implement`-Runde (`RE_GEN`).
@@ -180,8 +183,9 @@
 ### Messung im Betrieb
 
 - **REQ-MESS-1** *(ubiquitous)* — Jede Kritik-Runde des Spec-Kritikers soll im PR in
-  `.devloop/spec-kritik/<slug>.json` stehen: Runde, Befunde, Zähler, und ob ein lokaler Stopp
-  ausgelöst wurde.
+  `spec-kritik.json` im Verzeichnis der Spec stehen: Runde, Befunde, Zähler, und ob ein lokaler
+  Stopp ausgelöst wurde. (Geändert nach Kritikerrunde 2, abgenommen 2026-11-30: Unter `.devloop/`
+  wäre jeder End-PR eine Config-Änderung und scheiterte ohne CODEOWNERS-Deckung für `.devloop/`.)
 - **REQ-MESS-2** *(event-driven)* — Wenn eine Rückkante nach REQ-PR-4 an `specify` geht oder
   später eine Spec-Änderung für denselben Slug kommt, soll `specify` dort ergänzen:
   - das betroffene REQ,
