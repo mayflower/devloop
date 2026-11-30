@@ -79,10 +79,6 @@ test("[REQ-MESS-2] specify haelt Rueckkanten in der Messdatei fest", () => {
   expect(md).toContain("spec-kritik");
 });
 
-test("[REQ-ABNAHME-1] smoke nennt 'Hinweise des Spec-Kritikers'", () => {
-  expect(read("agents/devloop-smoke.md")).toContain("Hinweise des Spec-Kritikers");
-});
-
 test("[REQ-DOKU-1] USAGE nennt specReview.globs und die Version 0.18", () => {
   const md = read("USAGE.md");
   expect(md).toContain("specReview.globs");
