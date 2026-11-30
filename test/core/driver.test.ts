@@ -298,6 +298,25 @@ test("[REQ-LOKAL-3] seam violation oder error -> kein PR, sondern RE_GEN (Defekt
   }
 });
 
+test("[REQ-LOKAL-3] seam violation/error laeuft wie ein rotes Gate ueber nextLoopDecision: dieselbe Aktion, dieselben Grenzen", () => {
+  const seamBad = { status: "violation", detail: "x" };
+  const same = (l: LoopState) => {
+    const viaSeam = nextAction(critiqued(accepted, { seam: seamBad, loop: l, loopParams }));
+    const viaGate = nextAction(base({ phase: "gated", gateVerdict: "red", loop: l, loopParams }));
+    expect(viaSeam).toEqual(viaGate);
+    return viaSeam;
+  };
+  expect(same(loop).kind).toBe("RE_GEN");
+  // erreichtes maxIter: ESCALATE statt RE_GEN
+  expect(same({ ...loop, iteration: 5 })).toEqual({ kind: "ESCALATE", reason: "ESCALATE_MAX_ITER" });
+  const osc = { ...loop, lastRound: { judged: true, progress: true, oscillation: true } };
+  expect(same(osc)).toEqual({ kind: "ESCALATE", reason: "ESCALATE_OSCILLATION" });
+  const stag = { ...loop, lastRound: { judged: true, progress: false, oscillation: false } };
+  expect(same(stag)).toMatchObject({ kind: "RE_GEN", freshContext: true });
+  // ohne loop/loopParams: wie beim roten Gate
+  expect(nextAction(critiqued(accepted, { seam: seamBad }))).toEqual({ kind: "ESCALATE", reason: "loop-params-required" });
+});
+
 test("[REQ-LOKAL-3] unbekannter seam-Status ist fail-closed: kein OPEN_PR", () => {
   for (const status of ["OK", "passed", "", undefined]) {
     const a = nextAction(critiqued(accepted, { seam: { status }, loop, loopParams }));

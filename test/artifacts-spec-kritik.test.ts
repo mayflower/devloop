@@ -19,7 +19,7 @@ test("[REQ-SPECKRIT-2] agents/devloop-spec-critic.md existiert, ist nur lesend u
   expect(fm).toMatch(/name:\s*devloop-spec-critic/);
   // nur lesend: kein Write/Edit in der Werkzeugliste
   const tools = fm.match(/tools:\s*(.*)/)?.[1] ?? "";
-  expect(tools).not.toMatch(/\bWrite\b|\bEdit\b/);
+  expect(tools.split(",").map((t) => t.trim()).sort()).toEqual(["Glob", "Grep", "Read"]);
 });
 
 test("[REQ-DOKU-1] skills/spec-critic/SKILL.md existiert (Skill-Wrapper der Station) und nennt spec-critic-verdict", () => {
