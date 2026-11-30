@@ -34,7 +34,7 @@ node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/req-delta.js <alte-spec> <neue-spec>   # {
 - **added** → neue Invariante, `.skip`'t.
 - **changed** → die Invariante gleicher REQ-ID ändern **und `.skip` wieder setzen**.
 - **removed** → Invariante entfernen (sonst verwaiste REQ-Referenz → rotes Trace-Gate).
-Unveränderte Invarianten **nicht** anfassen. Läuft lokal auf dem Feature-Branch `devloop/spec/<slug>` (seit #46 ohne eigenen PR für die Spec vorab); dort darfst du autoren/ändern/re-skippen. Der Stand geht per Merge auf den Branch und wandert mit in den End-PR.
+Unveränderte Invarianten **nicht** anfassen. Läuft lokal auf dem Feature-Branch `devloop/spec/<slug>` (seit #46 ohne eigenen PR für die Spec vorab); dort darfst du autoren/ändern/re-skippen. Der Stand geht per Merge auf den Branch und wandert mit in den End-PR. Bei aktiviertem Twin ist der **`testsCommit`** der Commit **nach dir** (der letzten Test-Station, REQ-LOKAL-2), nicht der nach `spec-to-tests`: Deine Twin-Dateien gehören zur Basis der lokalen Naht-Prüfung.
 
 ## Grenzen
 
