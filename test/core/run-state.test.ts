@@ -61,8 +61,8 @@ test("[REQ-LOKAL-5] runStatePath: Slug mit Pfadtrick wird abgelehnt oder bleibt 
     } catch {
       continue; // Ablehnen ist in Ordnung
     }
-    expect(resolve(p).startsWith("/x/repo/.git/devloop/"), slug).toBe(true);
-    expect(resolve(p)).not.toBe(resolve("/x/repo/.git/devloop/"));
+    expect(resolve(p as string).startsWith("/x/repo/.git/devloop/"), slug).toBe(true);
+    expect(resolve(p as string)).not.toBe(resolve("/x/repo/.git/devloop/"));
   }
 });
 
