@@ -4,7 +4,7 @@
 //   detached Worktree), egal welcher Branch im <repo> ausgecheckt ist, und den Worktree immer wieder entfernen.
 import { test, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -155,4 +155,77 @@ test("[REQ-LOKAL-3] Gegenprobe: ein weiterer Code-only-Commit auf devloop/spec/<
 test("[REQ-LOKAL-3] ohne Argumente -> Exit != 0 (nie ok)", () => {
   const r = spawnSync("node", [cli], { encoding: "utf8" });
   expect(r.status).not.toBe(0);
+});
+
+// ---- Runde 2: managed-tests.json darf vom implement-Commit nicht eingefuehrt/aufgeweicht werden ----
+function buildFiles(testsFiles: Record<string, string>, implFiles: Record<string, string>): void {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), "devloop-seamcheck-")));
+  dirs.push(repo);
+  git(repo, "init", "-q", "-b", "main");
+  writeFileSync(join(repo, "README.md"), "x\n");
+  git(repo, "add", "-A");
+  commit(repo, "init");
+  git(repo, "checkout", "-q", "-b", "devloop/spec/foo");
+  const put = (files: Record<string, string>) => {
+    for (const [p, c] of Object.entries(files)) {
+      mkdirSync(dirname(join(repo, p)), { recursive: true });
+      writeFileSync(join(repo, p), c);
+    }
+  };
+  put({ "a.test.ts": SKIPPED, "spec.md": "# foo\n", ...testsFiles });
+  git(repo, "add", "-A");
+  commit(repo, "spec-to-tests");
+  testsCommit = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "devloop/foo");
+  put({ "impl.ts": "export const thing = () => 42;\n", ...implFiles });
+  git(repo, "add", "-A");
+  commit(repo, "implement");
+  git(repo, "checkout", "-q", "devloop/spec/foo");
+  git(repo, "merge", "--no-ff", "-q", "-m", "merge impl", "devloop/foo");
+  git(repo, "checkout", "-q", "main");
+}
+
+test("[REQ-LOKAL-3] managed-tests.json erst im implement-Commit (testsCommit hatte keine) + Assert geaendert -> nie ok", () => {
+  buildFiles({}, { ".devloop/managed-tests.json": JSON.stringify(["nothing/**/*.test.ts"]), "a.test.ts": TAMPERED });
+  const { r, out } = check();
+  expect(r.status).not.toBe(0);
+  expect(out?.status === "ok").toBe(false);
+  expect(["error", "violation"]).toContain(out?.status);
+});
+
+test("[REQ-LOKAL-3] Gegenprobe: managed-tests.json schon im testsCommit, implement aendert sie nicht, nur .skip entfernt -> ok", () => {
+  buildFiles({ ".devloop/managed-tests.json": JSON.stringify(["**/*.test.ts"]) }, { "a.test.ts": UNSKIPPED });
+  const { r, out } = check();
+  expect(r.status).toBe(0);
+  expect(out).toMatchObject({ status: "ok" });
+});
+
+test("[REQ-LOKAL-3] managed-tests.json im testsCommit, implement weicht sie auf und aendert einen Assert -> nie ok", () => {
+  buildFiles(
+    { ".devloop/managed-tests.json": JSON.stringify(["**/*.test.ts"]) },
+    { ".devloop/managed-tests.json": JSON.stringify(["nothing/**/*.test.ts"]), "a.test.ts": TAMPERED },
+  );
+  const { r, out } = check();
+  expect(r.status).not.toBe(0);
+  expect(out?.status === "ok").toBe(false);
+});
+
+// ---- Slug-Regel: run-state und seam-check lehnen dieselben Slugs ab ----
+test("[REQ-LOKAL-5] Slug 'a/b' (und weitere Pfadtricks) wird von run-state UND seam-check abgelehnt", () => {
+  build(UNSKIPPED, "main");
+  const runState = resolve(dirname(fileURLToPath(import.meta.url)), "../../dist/cli/run-state.js");
+  const state = JSON.stringify({
+    slug: "a/b", tier: "T2", guardians: { ok: true, missing: [] }, phase: "implemented", humanApprovals: {}, testsCommit, ledger: {},
+  });
+  for (const slug of ["a/b", "../x", "..", "a\\b"]) {
+    const sc = spawnSync("node", [cli, repo, slug, testsCommit], { encoding: "utf8" });
+    expect(sc.status, `seam-check ${slug}`).not.toBe(0);
+    for (const sub of ["read", "write"]) {
+      const rs = spawnSync("node", [runState, sub, repo, slug], { encoding: "utf8", input: state });
+      expect(rs.status, `run-state ${sub} ${slug}`).not.toBe(0);
+    }
+  }
+  // Gegenprobe: ein gueltiger Slug wird akzeptiert (write -> 0)
+  const okState = state.replace('"a/b"', '"foo"');
+  expect(spawnSync("node", [runState, "write", repo, "foo"], { encoding: "utf8", input: okState }).status).toBe(0);
 });
