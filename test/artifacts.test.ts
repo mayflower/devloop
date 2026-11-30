@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 const has = (rel: string) => existsSync(resolve(root, rel));
 
-const STATIONS = ["specify", "spec-to-tests", "implement", "critic", "smoke"] as const;
+const STATIONS = ["specify", "spec-critic", "spec-to-tests", "implement", "critic", "smoke"] as const;
 
 function frontmatter(md: string): string {
   const m = md.match(/^---\n([\s\S]*?)\n---/);
@@ -85,11 +85,13 @@ test("implement is restricted to removing .skip in test files (the test<->code s
   expect(md).toMatch(/verify-unskip/);
 });
 
-test("the loop skill drives the spec-PR-first flow (OPEN_SPEC_PR + MERGE_SPEC_PR)", () => {
+test("the loop skill drives the local chain: OPEN_PR on devloop/spec/<slug> (no OPEN_SPEC_PR/MERGE_SPEC_PR/MARK_READY as actions)", () => {
   const md = read("skills/loop/SKILL.md");
-  expect(md).toMatch(/OPEN_SPEC_PR/);
-  expect(md).toMatch(/MERGE_SPEC_PR/);
-  expect(md).toMatch(/devloop\/spec\//); // spec-PR branch convention drives verify-unskip's PR-type gate
+  expect(md).toMatch(/OPEN_PR/);
+  expect(md).toMatch(/spec-critic/); // #46: Spec-Kritiker vor spec-to-tests
+  expect(md).toMatch(/devloop\/spec\//); // End-PR-Branch; steuert auch verify-unskip (No-op auf Spec-Branches)
+  // Aktionstabelle: die alten Aktionen sind keine Zeilen mehr
+  expect(md).not.toMatch(/^\|\s*`(OPEN_SPEC_PR|MERGE_SPEC_PR|MARK_READY)`/m);
 });
 
 test("a /devloop:resume skill exists and reconstructs from GitHub via pr-state", () => {
@@ -228,9 +230,9 @@ test("[REQ-SMOKE-5] specify asks for a Smoke section with the verified caller of
   expect(md).toMatch(/wer den geänderten Pfad aufruft/i);
 });
 
-test("[REQ-SMOKE-6] loop resets ready on markDraft and reads smokeTiers fail-closed; resume reads smokeTiers too", () => {
+test("[REQ-SMOKE-6] loop reads smokeTiers fail-closed (Fassung 2: kein ready/markDraft mehr, Smoke lokal vor OPEN_PR); resume reads smokeTiers too", () => {
   const loop = read("skills/loop/SKILL.md");
-  expect(loop).toMatch(/\*\*`ready: false`\*\*/);
+  expect(loop).not.toMatch(/markDraft/);
   expect(loop).toMatch(/smoke-tiers\.js/);
   expect(loop).toMatch(/server-berechnete Tier aus dem Diff/);
   expect(read("skills/resume/SKILL.md")).toMatch(/smoke-tiers\.js/);

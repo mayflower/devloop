@@ -1,0 +1,109 @@
+// #46: Artefakte (Prompts, Skills, Doku) tragen den neuen Ablauf. Stil wie artifacts.test.ts: pruefen,
+// dass die Stellen existieren und die tragenden Begriffe nennen; die Wirkung selbst pruefen die Treiber-/CLI-Tests.
+import { test, expect } from "vitest";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
+const has = (rel: string) => existsSync(resolve(root, rel));
+
+test("[REQ-SPECKRIT-2] agents/devloop-spec-critic.md existiert, ist nur lesend und nennt offene_entscheidung samt Kategorien", () => {
+  expect(has("agents/devloop-spec-critic.md")).toBe(true);
+  const md = read("agents/devloop-spec-critic.md");
+  expect(md).toMatch(/offene_entscheidung/);
+  for (const k of ["widerspruch", "luecke", "nicht_verlangt", "offene_auslegung"]) expect(md).toContain(k);
+  expect(md).toMatch(/blocker/);
+  const fm = md.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  expect(fm).toMatch(/name:\s*devloop-spec-critic/);
+  // nur lesend: kein Write/Edit in der Werkzeugliste
+  const tools = fm.match(/tools:\s*(.*)/)?.[1] ?? "";
+  expect(tools.split(",").map((t) => t.trim()).sort()).toEqual(["Glob", "Grep", "Read"]);
+});
+
+test("[REQ-DOKU-1] skills/spec-critic/SKILL.md existiert (Skill-Wrapper der Station) und nennt spec-critic-verdict", () => {
+  expect(has("skills/spec-critic/SKILL.md")).toBe(true);
+  const md = read("skills/spec-critic/SKILL.md");
+  expect(md).toMatch(/^---\n[\s\S]*?name:\s*spec-critic/);
+  expect(md).toMatch(/spec-critic-verdict/);
+});
+
+test("[REQ-SPECKRIT-1][REQ-LOKAL-4][REQ-MESS-1][REQ-LOKAL-5] der loop-Skill nennt spec-critic, decision, VERIFY_SEAM, OPEN_PR, Messdatei und Zustandsdatei", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).toMatch(/spec-critic/);
+  expect(md).toMatch(/\bdecision\b/);
+  expect(md).toMatch(/spec-critic-verdict/);
+  expect(md).toMatch(/spec-review-need/);
+  expect(md).toMatch(/VERIFY_SEAM/);
+  expect(md).toMatch(/OPEN_PR/);
+  expect(md).toContain(".devloop/spec-kritik/");
+  expect(md).toMatch(/run-state/);
+  expect(md).toMatch(/verify-unskip/);
+});
+
+test("[REQ-LOKAL-1] der loop-Skill fuehrt OPEN_SPEC_PR/MERGE_SPEC_PR/MARK_READY nicht mehr als Aktion und kennt die Marke nicht mehr", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).not.toMatch(/^\|\s*`(OPEN_SPEC_PR|MERGE_SPEC_PR|MARK_READY)`/m);
+  expect(md).not.toContain("devloop:decision-open");
+});
+
+test("[REQ-PR-3] der loop-Skill nennt merge-review fuer jedes Tier (T0/T1 mergen nicht mehr automatisch)", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).toMatch(/merge-review/);
+  expect(md).not.toMatch(/T0\/T1[^\n]{0,80}Auto-?Merge[^\n]{0,40}(bei|at) green/i);
+});
+
+test("[REQ-SPECKRIT-3] der loop-Skill beschreibt das Rundenlimit und den fail-closed-Stopp", () => {
+  const md = read("skills/loop/SKILL.md");
+  expect(md).toMatch(/spec-critic[\s\S]{0,600}(Runde|round)/i);
+  expect(md).toMatch(/fail-closed/);
+});
+
+test("[REQ-LOKAL-1][REQ-DOKU-1] implement committet lokal und oeffnet keinen PR mehr (kein 'gh pr create')", () => {
+  const md = read("agents/devloop-implement.md");
+  expect(md).not.toMatch(/gh pr create/);
+  expect(md).toMatch(/kein(en)? PR|nicht pushen|pusht nicht|kein Push/i);
+});
+
+test("[REQ-SICHER-2][REQ-DOKU-1] specify nennt Annahmen und Beruehrte Pfade (Agent und Skill)", () => {
+  for (const f of ["agents/devloop-specify.md", "skills/specify/SKILL.md"]) {
+    const md = read(f);
+    expect(md, f).toMatch(/Annahmen/);
+    expect(md, f).toMatch(/Berührte Pfade/);
+  }
+});
+
+test("[REQ-MESS-2] specify haelt Rueckkanten in der Messdatei fest", () => {
+  const md = read("agents/devloop-specify.md") + read("skills/specify/SKILL.md");
+  expect(md).toContain("spec-kritik");
+});
+
+test("[REQ-DOKU-1] USAGE nennt specReview.globs und die Version 0.18", () => {
+  const md = read("USAGE.md");
+  expect(md).toContain("specReview.globs");
+  expect(md).toMatch(/0\.18/);
+});
+
+test("[REQ-LOKAL-5][REQ-DOKU-1] resume-Skill kennt 'resume <slug>' ueber run-state und 'resume <pr>' ueber pr-state", () => {
+  const md = read("skills/resume/SKILL.md");
+  expect(md).toMatch(/run-state/);
+  expect(md).toMatch(/<slug>/);
+  expect(md).toMatch(/pr-state/);
+});
+
+test("[REQ-ABNAHME][REQ-DOKU-1] smoke laeuft lokal vor OPEN_PR und die Anleitung geht in den PR", () => {
+  const md = read("agents/devloop-smoke.md");
+  expect(md).toMatch(/OPEN_PR/);
+});
+
+test("[REQ-DOKU-1] USAGE: T0/T1 mergen nicht mehr automatisch, keine neue Pflicht fuer Ziel-Repos", () => {
+  const md = read("USAGE.md");
+  expect(md).toMatch(/T0\/T1[^\n]*(nicht mehr|kein)[^\n]*(automatisch|Auto-?Merge)|(nicht mehr|kein)[^\n]*(automatisch|Auto-?Merge)[^\n]*T0\/T1/i);
+  expect(md).toMatch(/specReview\.globs/);
+});
+
+test("[REQ-DOKU-1] Version 0.18.0 in package.json und plugin.json", () => {
+  expect(JSON.parse(read("package.json")).version).toBe("0.18.0");
+  expect(JSON.parse(read(".claude-plugin/plugin.json")).version).toBe("0.18.0");
+});

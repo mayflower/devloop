@@ -11,83 +11,109 @@ const facts = (over: Partial<PrFacts>): PrFacts => ({
   ...over,
 });
 
-test("impl PR, green, changes requested -> merge-pending with a rework signal", () => {
+// #46 Fassung 2: jeder offene PR auf devloop/* (End-PR devloop/spec/<slug> und Impl-Branch devloop/<slug>) ist
+// Phase pr-open; gemergt -> done. merge-pending und spec-merged gibt es nicht mehr; Draft/ready spielen keine Rolle.
+test("impl PR (devloop/<slug>), green, changes requested -> pr-open mit Rueckkanten-Signal", () => {
   const r = reconstructState(facts({ checks: "green", reviewDecision: "changes-requested" }));
-  expect(r.phase).toBe("merge-pending");
+  expect(r.phase).toBe("pr-open");
   expect(r.reviewDecision).toBe("changes-requested");
   expect(r.gateVerdict).toBe("green");
   expect(r.done).toBe(false);
 });
 
-test("[REQ-BIND-4] impl PR, green, nicht draft -> merge-pending und ready", () => {
-  const r = reconstructState(facts({ checks: "green", draft: false }));
-  expect(r.phase).toBe("merge-pending");
-  expect(r.gateVerdict).toBe("green");
-  expect(r.ready).toBe(true);
-});
-
-// Probe (k): reconstructState ignoriert draft
-test("[REQ-BIND-4] (Probe k) impl PR, green, DRAFT -> gated/green (Critic steht aus), nicht merge-pending", () => {
-  const r = reconstructState(facts({ checks: "green", draft: true }));
-  expect(r.phase).toBe("gated");
-  expect(r.gateVerdict).toBe("green");
-  expect(r.done).toBe(false);
-  expect(r.ready).not.toBe(true);
-});
-
-test("[REQ-BIND-5] (Probe k) Draft + grün ist für KEINE Review-Entscheidung merge-pending und nie ready", () => {
-  for (const reviewDecision of ["none", "approved", "changes-requested"] as const) {
-    const r = reconstructState(facts({ checks: "green", draft: true, reviewDecision }));
-    expect(r.phase).not.toBe("merge-pending");
-    expect(r.ready).not.toBe(true);
-    expect(r.phase).toBe("gated");
+test("impl PR, green -> pr-open (nie merge-pending), Draft-Flag aendert die Phase nicht", () => {
+  for (const draft of [false, true]) {
+    const r = reconstructState(facts({ checks: "green", draft }));
+    expect(r.phase, `draft=${draft}`).toBe("pr-open");
     expect(r.gateVerdict).toBe("green");
   }
 });
 
-test("[REQ-BIND-4] Draft ändert rote/ausstehende Checks nicht: red -> gated/red, pending -> implemented", () => {
-  expect(reconstructState(facts({ checks: "red", draft: true })).gateVerdict).toBe("red");
-  expect(reconstructState(facts({ checks: "red", draft: true })).phase).toBe("gated");
-  expect(reconstructState(facts({ checks: "pending", draft: true })).phase).toBe("implemented");
+test("impl PR, rote Checks -> pr-open mit gateVerdict red (der Treiber schickt es in die Rueckkante)", () => {
+  const r = reconstructState(facts({ checks: "red" }));
+  expect(r.phase).toBe("pr-open");
+  expect(r.gateVerdict).toBe("red");
 });
 
-test("[REQ-BIND-4] Draft-PR aus resume speist den Driver in den Critic (nicht in Merge/DONE)", () => {
-  const r = reconstructState(facts({ checks: "green", draft: true }));
-  const a = nextAction({ tier: "T1", guardians: { ok: true, missing: [] }, phase: r.phase, gateVerdict: r.gateVerdict, humanApprovals: r.humanApprovals, ready: r.ready });
-  expect(a).toEqual({ kind: "SPAWN_STATION", station: "critic" });
+test("impl PR, ausstehende Checks -> pr-open", () => {
+  expect(reconstructState(facts({ checks: "pending" })).phase).toBe("pr-open");
 });
 
-test("impl PR, green, approved -> merge-pending with the merge approvals set", () => {
+test("impl PR, approved -> pr-open mit merge-review/t3-merge", () => {
   const r = reconstructState(facts({ reviewDecision: "approved" }));
-  expect(r.phase).toBe("merge-pending");
+  expect(r.phase).toBe("pr-open");
   expect(r.humanApprovals["merge-review"]).toBe(true);
   expect(r.humanApprovals["t3-merge"]).toBe(true);
 });
 
-test("impl PR, red checks -> back-edge (gated/red)", () => {
-  const r = reconstructState(facts({ checks: "red" }));
-  expect(r.phase).toBe("gated");
-  expect(r.gateVerdict).toBe("red");
+test("impl PR ohne Review -> keine Approvals", () => {
+  const r = reconstructState(facts({ reviewDecision: "none" }));
+  expect(r.humanApprovals["merge-review"]).toBeUndefined();
+  expect(r.humanApprovals["t3-merge"]).toBeUndefined();
 });
 
 test("impl PR merged -> done", () => {
-  expect(reconstructState(facts({ merged: true })).done).toBe(true);
+  const r = reconstructState(facts({ merged: true }));
+  expect(r.done).toBe(true);
+  expect(r.phase).not.toBe("merge-pending");
 });
 
-test("spec PR open, awaiting review -> spec-pr-open", () => {
+test("rollupStatus-unabhaengig: kein offener devloop/*-PR wird je auf eine alte Phase abgebildet", () => {
+  for (const headBranch of ["devloop/x", "devloop/spec/x"])
+    for (const checks of ["green", "red", "pending"] as const)
+      for (const reviewDecision of ["none", "approved", "changes-requested"] as const)
+        for (const draft of [false, true]) {
+          const r = reconstructState(facts({ headBranch, checks, reviewDecision, draft }));
+          expect(r.phase).toBe("pr-open");
+        }
+});
+
+// #46 Fassung 2: devloop/spec/<slug> ist der End-PR (Spec + Tests + Code); offen = Phase pr-open.
+test("[REQ-LOKAL-5] End-PR (devloop/spec/*) offen, wartet auf Review -> pr-open, keine Approval", () => {
   const r = reconstructState(facts({ headBranch: "devloop/spec/account-detail", reviewDecision: "none" }));
-  expect(r.phase).toBe("spec-pr-open");
-  expect(r.humanApprovals["spec-review"]).toBeUndefined();
+  expect(r.phase).toBe("pr-open");
+  expect(r.humanApprovals["merge-review"]).toBeUndefined();
+  expect(r.humanApprovals["t3-merge"]).toBeUndefined();
+  expect(r.done).toBe(false);
 });
 
-test("spec PR open, changes requested -> spec-pr-open + rework signal", () => {
+test("[REQ-PR-4] End-PR offen, Aenderungswuensche -> pr-open + Rueckkanten-Signal", () => {
   const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "changes-requested" }));
-  expect(r.phase).toBe("spec-pr-open");
+  expect(r.phase).toBe("pr-open");
   expect(r.reviewDecision).toBe("changes-requested");
 });
 
-test("spec PR merged -> spec-merged (implement is next)", () => {
-  expect(reconstructState(facts({ headBranch: "devloop/spec/x", merged: true })).phase).toBe("spec-merged");
+test("[REQ-PR-3] End-PR offen, approved -> pr-open mit merge-review/t3-merge; der Treiber merged (DONE) fuer T2", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "approved" }));
+  expect(r.phase).toBe("pr-open");
+  expect(r.humanApprovals["merge-review"]).toBe(true);
+  expect(r.humanApprovals["t3-merge"]).toBe(true);
+  const a = nextAction({
+    tier: "T2",
+    guardians: { ok: true, missing: [] },
+    phase: r.phase,
+    gateVerdict: r.gateVerdict ?? "green",
+    humanApprovals: r.humanApprovals,
+  });
+  expect(a).toEqual({ kind: "DONE" });
+});
+
+test("[REQ-PR-3] Gegenprobe: ohne Approval haelt der Treiber aus der rekonstruierten Phase am merge-review-Stopp (T0)", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", reviewDecision: "none" }));
+  const a = nextAction({
+    tier: "T0",
+    guardians: { ok: true, missing: [] },
+    phase: r.phase,
+    gateVerdict: r.gateVerdict ?? "green",
+    humanApprovals: r.humanApprovals,
+  });
+  expect(a).toEqual({ kind: "STOP_FOR_HUMAN", stop: "merge-review" });
+});
+
+test("End-PR gemergt -> done (es gibt keine Phase spec-merged mehr)", () => {
+  const r = reconstructState(facts({ headBranch: "devloop/spec/x", merged: true }));
+  expect(r.done).toBe(true);
+  expect(r.phase).not.toBe("spec-merged");
 });
 
 test("rollupStatus maps GitHub check rollups", () => {
