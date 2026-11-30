@@ -4,7 +4,7 @@ Generische, projektübergreifende agentische Dev-Loop-Kette als Claude-Code-Plug
 
 Operationalisiert das Design `2026-06-19-workflow-orchestration-design.md`: eine Kette
 spezialisierter Subagenten (`specify → spec-to-tests → implement → critic`) mit einem
-**Driver** (`/devloop:loop`), zwei harten Mensch-Stopps, einer Rückkante mit Eskalation
+**Driver** (`/devloop:loop`), Mensch-Stopps (Spec-Stopp nur bedingt), einer Rückkante mit Eskalation
 und einer **Wächter-Vorbedingung** (Auto-Loop nur, wo die nicht-korrumpierbaren Wächter
 stehen).
 

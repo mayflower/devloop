@@ -5,11 +5,11 @@ installiert (siehe [README](./README.md)).
 
 ## Mentales Modell (in einem Absatz)
 
-Eine lineare Kette `specify → spec-to-tests → implement → critic`, dirigiert vom Driver
+Eine lineare Kette `specify → spec-critic → spec-to-tests → implement → critic`, dirigiert vom Driver
 `/devloop:loop`. Jede Station ist ein **isolierter Subagent mit frischem Kontext** (damit
 z.B. der, der Tests schreibt, nicht der ist, der den Code schreibt). Der Driver hält an
-**zwei harten Mensch-Stopps** an — **Spec-Review** und **T3-Merge** — und läuft dort nicht
-durch, sondern übergibt an dich. Die Freigabe ist **server-autoritativ**: ein **Mensch per
+**Mensch-Stopps** an — **T3-Merge** immer, der **Spec-Stopp** nur bedingt (seit v0.18.0, siehe
+Schritt 5) — und läuft dort nicht durch, sondern übergibt an dich. Die Freigabe ist **server-autoritativ**: ein **Mensch per
 GitHub-PR-Review** (CODEOWNERS), den der Agent technisch nicht fälschen kann. Lokal läuft die
 innere Schleife schnell (Lichter aus, Gates advisorisch); die **Autorität** sitzt außen auf
 CI + Branch-Protection.
@@ -48,6 +48,11 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
      auf die Pfade, die `spec-to-tests` wirklich autort (deine Käfig-Services / Twin-Areas),
      sonst blockiert `verify-unskip` jeden gewöhnlichen PR, der eine normale aktive Testdatei
      hinzufügt. Fehlt die Datei (oder ist sie kaputt), gilt fail-closed „alles verwaltet".
+   - `.devloop/config.json` → `specReview.globs` — **Sicherheitspfade** (JSON-Array nicht-leerer Globs, seit v0.18.0).
+     Trifft ein Pfad, den die Spec unter „Berührte Pfade“ nennt oder den der Spec-PR ändert, einen dieser Globs,
+     hält der Driver für einen Menschen an. Fehlt das Feld (oder die Datei), gilt `["**/auth/**", "**/security/**", "**/payment/**"]`.
+     Ungültig (kein Array, leeres Array, Element kein nicht-leerer String, oder `config.json` kein JSON) → alles gilt als
+     sicherheitsrelevant (fail-closed). Gelesen aus der **Basis**, nicht aus dem PR.
    - `.devloop/spec-globs.json` — **was als Spec-Datei gilt** (JSON-Array nicht-leerer Globs). Fehlt die
      Datei, gilt `["**/spec.md"]`; eigene Globs **ersetzen** den Default. Ungültig (kein JSON, kein Array,
      **leeres Array**, Element kein nicht-leerer String) → `verify-review` failt fail-closed, bei jedem PR.
@@ -124,6 +129,17 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
 
 > Prüfen, ob alle Wächter stehen: `devloop check-guardians <repo>` (exit 0 = bereit).
 
+**Upgrade auf v0.18.0 (Spec-Kritik statt Spec-Stopp, #46):** Ziel-Repos **behalten** die CODEOWNERS-Deckung ihrer
+Spec-Pfade (REQ-SPECGATE-2/3 gelten weiter; sonst `spec-unguarded`) und können `specReview.globs` setzen (s. o.).
+`verify-review` verlangt bei einem Spec-PR (`devloop/spec/*`) nur noch dann eine Approval, wenn ein REQ geändert/gestrichen
+wird, ein Sicherheitspfad betroffen ist oder der PR-Body die Marke `devloop:decision-open` trägt; sonst zählt das Tier aus dem
+Diff. **Beachte:** Die Branch-Protection „Require review from Code Owners“ verlangt GitHub-seitig weiter ein Review auf jedem PR,
+der CODEOWNER-Pfade berührt. `verify-review` kann das nicht aufheben; ob ein Spec-PR ohne Klick mergen darf, hängt an deiner
+Protection-Konfiguration (z. B. Ruleset mit Ausnahme), nicht an devloop. Impl-PRs auf Sicherheitspfaden verlangen eine Approval,
+wenn ihre Spec ohne Menschen gemergt wurde (`.devloop/spec-kritik/<slug>.json` mit `"stopp":"keiner"` in der Basis, REQ-SICHER-2).
+`.devloop/spec-kritik/**` zählt nicht als Config-Pfad (Messdaten, nicht Regeln). Die `precondition-check`-Action reicht den
+PR-Body per Umgebungsvariable durch; neue Workflows brauchen dafür keine Änderung.
+
 **Upgrade/Migration (z.B. v0.1 → v0.2):** `init` überschreibt **nichts** still. Den veralteten
 Workflow zieht nur `init <repo> --force` nach; eine vorhandene `tools/tier-map.json` wird **nicht**
 von einer Default-Map beschattet. **Lies die `notes` im init-Output.** Den Workflow selbst muss ein
@@ -141,7 +157,12 @@ von einer Default-Map beschattet. **Lies die `notes` im init-Output.** Den Workf
 Was passiert (Spec-PR-zuerst; der Driver gehorcht dem getesteten Kern, trifft nichts selbst):
 
 1. **Wächter-Vorbedingung** — fehlt ein Wächter → Stopp + Meldung (kein Auto-Loop).
-2. **specify** (Subagent) → `spec.md` (User Story, EARS-Kriterien mit `REQ-`-IDs, vorläufiges Tier).
+2. **specify** (Subagent) → `spec.md` (User Story, EARS-Kriterien mit `REQ-`-IDs, vorläufiges Tier,
+   `## Annahmen`, `## Berührte Pfade`). Im Normalfall ohne Rückfragen an dich.
+   **spec-critic** (frischer, nur lesender Subagent) prüft die ganze Spec gegen Issue, genannte Dokumente und
+   `constitution.md`. Blocker (`widerspruch`, `luecke`, `nicht_verlangt`) gehen per Rückkante an `specify`, höchstens
+   2 Runden; danach laufen offene Befunde weiter und landen in der Abnahmeanleitung bzw. im Impl-PR-Body
+   („Hinweise des Spec-Kritikers“). Jede Runde steht in `.devloop/spec-kritik/<slug>.json` (Messung).
 3. **spec-to-tests** (eigener Subagent) → zu jeder `REQ-`-ID **vollständige, aber `.skip`'te** Tests
    (nach EARS-Typ). `main` bleibt grün (Trace zählt Skips, Vitest rötet nicht).
    - *(optional, nur bei `.devloop` `twin.enabled`)* **spec-to-twin** läuft als **eigener** Subagent
@@ -150,8 +171,14 @@ Was passiert (Spec-PR-zuerst; der Driver gehorcht dem getesteten Kern, trifft ni
      geschützten Twin-Pfad — aus Domänen-Wahrheiten, **nicht** aus den EARS-Kriterien (Anti-Re-Anchor).
      Wandert mit auf den Spec-PR (prüft Korrektheit, nicht nur Spec-Treue).
 4. **Spec-PR öffnen** (`OPEN_SPEC_PR`) → Spec + geskippte Tests (+ ggf. Twin) als eigener PR gegen `main`.
-5. **▣ STOPP: Spec-Review** — der Driver beendet den Turn. **Du/ein zweiter Mensch** reviewst
-   den Spec-PR (Spec *und* Tests zusammen) und gibst ihn per **GitHub-CODEOWNER-Review** frei (§3).
+5. **▣ STOPP nur bei Bedarf** (seit v0.18.0). Der Driver beendet den Turn nur, wenn
+   - der Spec-Kritiker 1 bis 5 **offene Produktentscheidungen** meldet (Stopp `decision`: der Spec-PR-Body listet nur die
+     Fragen mit Optionen und Empfehlung; Approve übernimmt die Empfehlungen, „Changes requested“ mit Antworten führt zu
+     `specify`);
+   - ein **bestehendes REQ geändert oder gestrichen** wird, ein **Sicherheitspfad** betroffen ist, **mehr als 5** Entscheidungen
+     offen sind oder der Spec-Kritiker kein gültiges Verdikt lieferte (Stopp `spec-review`: voller Review, Spec *und* Tests).
+   Neue REQs und neue Specs sind kein Grund. Sonst mergt der Driver den Spec-PR ohne dich; das Haupttor ist die
+   **Abnahme des Ergebnisses** (Merge-Stopp T2/T3, Abnahmeanleitung). Freigabe jeweils per **GitHub-CODEOWNER-Review** (§3).
 6. **Spec mergen** (`MERGE_SPEC_PR`) → Spec-PR nach `main`, `git pull`. `implement` baut auf `main`.
 7. **implement** (eigener, isolierter Subagent) → entfernt **nur** das `.skip` und schreibt den
    Code (nie Tests ändern — `verify-unskip` prüft das). Voller Gate-Satz lokal advisorisch, öffnet
@@ -172,7 +199,7 @@ Was passiert (Spec-PR-zuerst; der Driver gehorcht dem getesteten Kern, trifft ni
      Station den Arbeitsbaum nicht verändert hat.
 10. **Merge je Tier:** T0/T1 Auto-Merge bei grün · T2 required Reviewer · **▣ STOPP: T3-Merge**.
 
-> **Zwei PRs, zwei Mensch-Tore:** der **Spec-PR** (Schritt 5, Spec-Review §5.1) und der
+> **Zwei PRs, zwei Mensch-Tore:** der **Spec-PR** (Schritt 5, nur bei Bedarf) und der
 > **Implementierungs-PR** (Schritt 10, Merge-Stopp §9). Beide sind echte CODEOWNER-Reviews (Anker b).
 
 ### Eine Spec ändern (Rückschleife)
@@ -231,7 +258,7 @@ Rückkante (Impl-PR → re-implement auf demselben Branch; Spec-PR → re-spec).
 Der Driver kann sich **nicht selbst** freigeben. Eine Freigabe ist gültig nur als
 **GitHub-PR-Review durch einen Menschen** (CODEOWNER), und nur auf den **aktuellen** Commit.
 
-- **Spec-Review:** Die Spec liegt im PR (unter CODEOWNERS). Du prüfst sie und klickst auf
+- **Spec-Stopp (`decision` / `spec-review`, nur bei Bedarf):** Die Spec liegt im PR (unter CODEOWNERS). Du prüfst sie und klickst auf
   GitHub **Approve**. `verify-review` auf CI bestätigt: ein Mensch (nicht Autor, nicht
   Agent-Bot) hat den aktuellen HEAD approved → der Driver darf weiter zu `spec-to-tests`.
 - **T3-Merge:** Branch-Protection verlangt den CODEOWNER-Approve + grüne Checks; der Agent

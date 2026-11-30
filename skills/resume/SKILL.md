@@ -37,10 +37,17 @@ Hat der Mensch Änderungen angefordert, liefert `next-action`:
   dem Push zurück auf Draft (`markDraft` → `gh pr ready 42 --undo`), gib sie in eine
   neue `implement`-Runde **auf demselben Branch/PR**, push → CI re-run → Review erneut anfordern.
 - **Spec-PR** (`devloop/spec/<slug>`) → `SPAWN_STATION specify`: die Spec gemäß Review amenden
-  (Rückschleife), dann `spec-to-tests` → Spec-PR aktualisieren → erneut Review.
+  (Rückschleife; bei einem Stopp `decision` sind die Antworten des Menschen die Vorgabe), dann
+  `spec-critic` → `spec-to-tests` → Spec-PR aktualisieren → erneut Review, soweit ein Stopp-Grund greift.
+  `specify` trägt die Rückkante in `.devloop/spec-kritik/<slug>.json` nach (REQ-MESS-2).
+
+**Spec-Stopp nach Resume (#46):** Ein offener Spec-PR hat nach der Rekonstruktion **kein** `specCritic`
+und **kein** `specNeedsHuman` (beides wird nicht aus GitHub rekonstruiert). Der Kern liest das als Altzustand und
+hält fail-closed am vollen `spec-review`-Stopp; ein Approve auf dem PR gilt für `decision` und `spec-review`. Willst du den schmaleren
+Weg zurück, lass `spec-critic` und `spec-review-need` neu laufen (siehe `/devloop:loop`) und gib das Ergebnis in den State.
 
 **Nachtragsweg (#27):** Die Klasse bestimmt **nie der Agent**, sondern die CLI:
-`node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/spec-amend-class.js <abgenommener-stand> <neuer-stand>` (abgenommener Stand = Spec auf der Basis). Den abgenommenen Stand erzeugst du als Datei: `git show <basis-ref>:<spec-pfad> > <tmp>/alt.md` (Basis des Impl-PR bzw. des laufenden PR). **Exit 2** der CLI (auch wenn die Spec in der Basis fehlt, also neue Spec) → wie `anforderung` behandeln, also Stopp; nie raten. `klasse: "unveraendert"` → nichts zu tun. `"nachtrag"` (nur Zeilen in „Bekannte Grenzen“/„Folge-Issues“, keine REQ-Definition, keine Überschriftenänderung) → **ohne Stopp**: eigener Commit mit Präfix `docs(spec-nachtrag):` auf dem laufenden Branch, `prBody` unverändert in den PR-Body; weiter in der Kette. `"anforderung"` → der bisherige Weg mit Spec-Review-Stopp (`gruende` dem Menschen nennen).
+`node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/spec-amend-class.js <abgenommener-stand> <neuer-stand>` (abgenommener Stand = Spec auf der Basis). Den abgenommenen Stand erzeugst du als Datei: `git show <basis-ref>:<spec-pfad> > <tmp>/alt.md` (Basis des Impl-PR bzw. des laufenden PR). **Exit 2** der CLI (auch wenn die Spec in der Basis fehlt, also neue Spec) → wie `anforderung` behandeln, also Stopp; nie raten. `klasse: "unveraendert"` → nichts zu tun. `"nachtrag"` (nur Zeilen in „Bekannte Grenzen“/„Folge-Issues“, keine REQ-Definition, keine Überschriftenänderung) → **ohne Stopp**: eigener Commit mit Präfix `docs(spec-nachtrag):` auf dem laufenden Branch, `prBody` unverändert in den PR-Body; weiter in der Kette. `"anforderung"` → zurück durch `specify` → `spec-critic` → Spec-PR; der Stopp richtet sich nach den Bedingungen im Loop-Skill (`gruende` dem Menschen nennen, wenn er greift).
 
-Die zwei Mensch-Tore, die Entskip-Naht und das tier-gestufte Merge gelten unverändert — Resume ist
+Die Mensch-Tore (Spec-Stopp nur bedingt, T3-Merge), die Entskip-Naht und das tier-gestufte Merge gelten unverändert — Resume ist
 nur ein anderer **Einstieg** in dieselbe Maschine, kein Sonderpfad.
