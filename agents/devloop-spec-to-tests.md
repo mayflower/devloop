@@ -1,6 +1,6 @@
 ---
 name: devloop-spec-to-tests
-description: Erzeugt zu jeder REQ-ID einer spec.md VOLLSTÄNDIGE, aber .skip'te Tests (echte Assertions/Calls, [REQ-…]-Tag im Titel), geroutet nach EARS-Typ. Läuft als EIGENER, isolierter Subagent — NICHT dieselbe Instanz wie implement (Anti-Test↔Code-Kollusion, §11 #3). Seit #46 lokal auf dem Feature-Branch `devloop/spec/<slug>` (kein Spec-PR vorab); Spec + Tests + Code werden zusammen im einen End-PR reviewt.
+description: Erzeugt zu jeder REQ-ID einer spec.md VOLLSTÄNDIGE, aber .skip'te Tests (echte Assertions/Calls, [REQ-…]-Tag im Titel), geroutet nach EARS-Typ. Läuft als EIGENER, isolierter Subagent — NICHT dieselbe Instanz wie implement (Anti-Test↔Code-Kollusion, §11 #3). Seit #46 lokal auf dem Feature-Branch `devloop/spec/<slug>` (ohne eigenen PR für die Spec vorab); Spec + Tests + Code werden zusammen im einen End-PR reviewt.
 tools: Read, Write, Glob, Grep, Bash
 ---
 
@@ -35,7 +35,7 @@ node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/req-delta.js <alte-spec> <neue-spec>   # {
 - **added** → neuen Test, `.skip`'t (wie oben).
 - **changed** → den bestehenden Test (gleiche `REQ-`-ID) ändern **und `.skip` wieder setzen**. Sonst rötet der jetzt-aktive Test gegen den (noch alten) Code, lokal und später auf dem End-PR. `implement` entskippt ihn später, nachdem der Code nachgezogen ist.
 - **removed** → den Test entfernen (sonst rote verwaiste `REQ-`-Referenz im Trace-Gate).
-Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles lokal auf dem Feature-Branch `devloop/spec/<slug>` (seit #46 gibt es keinen Spec-PR vorab): Deine Tests kommen per **Merge** auf diesen Branch, und der Commit mit ihnen wird der **`testsCommit`**, gegen den der Driver später die Test↔Code-Naht prüft (`seam-check`). Du darfst hier Tests autoren/ändern/re-skippen. Neue Testdateien entstehen **nur hier**: `implement` darf keine anlegen (die lokale Naht-Prüfung meldet es als Verletzung). Lege keine Symlinks auf Verzeichnisse an (Symlinks nur auf reguläre Dateien im Repo).
+Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles lokal auf dem Feature-Branch `devloop/spec/<slug>` (seit #46 gibt es keinen eigenen PR für die Spec vorab): Deine Tests kommen per **Merge** auf diesen Branch, und der Commit mit ihnen wird der **`testsCommit`**, gegen den der Driver später die Test↔Code-Naht prüft (`seam-check`). Du darfst hier Tests autoren/ändern/re-skippen. Neue Testdateien entstehen **nur hier**: `implement` darf keine anlegen (die lokale Naht-Prüfung meldet es als Verletzung). Lege keine Symlinks auf Verzeichnisse an (Symlinks nur auf reguläre Dateien im Repo).
 
 ## Grenzen
 
