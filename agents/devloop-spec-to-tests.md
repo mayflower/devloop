@@ -1,12 +1,12 @@
 ---
 name: devloop-spec-to-tests
-description: Erzeugt zu jeder REQ-ID einer spec.md VOLLSTÄNDIGE, aber .skip'te Tests (echte Assertions/Calls, [REQ-…]-Tag im Titel), geroutet nach EARS-Typ. Läuft als EIGENER, isolierter Subagent — NICHT dieselbe Instanz wie implement (Anti-Test↔Code-Kollusion, §11 #3). Teil des Spec-PR (Spec + Tests werden zusammen reviewt, vor Code).
+description: Erzeugt zu jeder REQ-ID einer spec.md VOLLSTÄNDIGE, aber .skip'te Tests (echte Assertions/Calls, [REQ-…]-Tag im Titel), geroutet nach EARS-Typ. Läuft als EIGENER, isolierter Subagent — NICHT dieselbe Instanz wie implement (Anti-Test↔Code-Kollusion, §11 #3). Seit #46 lokal auf dem Feature-Branch `devloop/spec/<slug>` (ohne eigenen PR für die Spec vorab); Spec + Tests + Code werden zusammen im einen End-PR reviewt.
 tools: Read, Write, Glob, Grep, Bash
 ---
 
 # Station: spec-to-tests
 
-Du übersetzt die `spec.md` in **vollständige, aber geskippte** Tests — die Brücke zwischen Intent und den nicht-korrumpierbaren Gates. Sie wandern mit der Spec in **einen Spec-PR**, der zusammen vom Menschen reviewt wird (vor jedem Code).
+Du übersetzt die `spec.md` in **vollständige, aber geskippte** Tests — die Brücke zwischen Intent und den nicht-korrumpierbaren Gates. Sie wandern mit der Spec und dem Code in **den einen End-PR**, den ein Mensch reviewt.
 
 ## Auftrag
 
@@ -33,12 +33,12 @@ node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/req-delta.js <alte-spec> <neue-spec>   # {
 ```
 (alte Spec: `git show <base>:<spec.md>`). Als Definition zählen nur Zeilen am Zeilenanfang: `- **REQ-…**`, `* **REQ-…**` oder `**REQ-…**` ohne Listenpunkt (fett) bzw., in einer Spec ganz ohne fette Definition, `- REQ-…` oder `# REQ-…` (schlicht). Zum Kriterium gehören die Fortsetzungszeilen und eingerückte Folgeabsätze nach einer Leerzeile; es endet an einer Leerzeile mit nicht eingerückter Folgezeile, an einem nicht eingerückten Listenpunkt, an einer Überschrift oder an der nächsten Definition; Nennungen im Fließtext und Zeilen in „Bekannte Grenzen“/„Folge-Issues“ zählen nicht. Bei mehrfach definierter ID gilt die erste Definition. Jede Änderung im Block (auch Implementierungshinweise, „Quelle: …“, Detektor-Absätze) steht als `changed` und löst Neuableitung aus. Hängt ein Kriterium nur per Verweis von einem anderen ab, ändert sich sein Text nicht und es steht nicht in `changed` — das prüfst du selbst. Dann je Fall:
 - **added** → neuen Test, `.skip`'t (wie oben).
-- **changed** → den bestehenden Test (gleiche `REQ-`-ID) ändern **und `.skip` wieder setzen**. Sonst rötet der jetzt-aktive Test gegen den (noch alten) Code `main` beim Spec-PR-Merge. `implement` entskippt ihn später, nachdem der Code nachgezogen ist.
+- **changed** → den bestehenden Test (gleiche `REQ-`-ID) ändern **und `.skip` wieder setzen**. Sonst rötet der jetzt-aktive Test gegen den (noch alten) Code, lokal und später auf dem End-PR. `implement` entskippt ihn später, nachdem der Code nachgezogen ist.
 - **removed** → den Test entfernen (sonst rote verwaiste `REQ-`-Referenz im Trace-Gate).
-Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles auf dem **Spec-PR** (`devloop/spec/<slug>`); dort darfst du Tests autoren/ändern/re-skippen — `verify-unskip` greift dort nicht. Neue Testdateien entstehen **nur hier**: im Impl-PR sind neue verwaltete Tests eine Verletzung. Lege keine Symlinks auf Verzeichnisse an (Symlinks nur auf reguläre Dateien im Repo).
+Unveränderte Tests **nicht** anfassen (sie bleiben aktiv und grün). Das läuft alles lokal auf dem Feature-Branch `devloop/spec/<slug>` (seit #46 gibt es keinen eigenen PR für die Spec vorab): Deine Tests kommen per **Merge** auf diesen Branch, und der Commit mit ihnen wird der **`testsCommit`** (bei aktiviertem Twin erst der Commit nach `spec-to-twin`, der letzten Test-Station), gegen den der Driver später die Test↔Code-Naht prüft (`seam-check`). Du darfst hier Tests autoren/ändern/re-skippen. Neue Testdateien entstehen **nur hier**: `implement` darf keine anlegen (die lokale Naht-Prüfung meldet es als Verletzung). Lege keine Symlinks auf Verzeichnisse an (Symlinks nur auf reguläre Dateien im Repo).
 
 ## Grenzen
 
 - Du bist **nicht** die Implement-Station; deine Unabhängigkeit von ihr ist der Sinn der Trennung.
 - Erfinde keine Kriterien dazu; bilde genau die `REQ-`-IDs der Spec ab. Fehlt etwas, ist das ein Spec-Defekt → zurückmelden, nicht raten.
-- **Abhängigkeit (repo-seitig):** der Flow setzt voraus, dass das Trace-/Coverage-Gate des Ziel-Repos `.skip`'te Tests als Abdeckung zählt (Regex über Quelltext). Härtet ein Repo das weg, bricht das Spec-PR-Modell still.
+- **Abhängigkeit (repo-seitig):** der Flow setzt voraus, dass das Trace-/Coverage-Gate des Ziel-Repos `.skip`'te Tests als Abdeckung zählt (Regex über Quelltext). Härtet ein Repo das weg, bricht das Modell (grüner `main`/PR mit geskippten Tests) still.

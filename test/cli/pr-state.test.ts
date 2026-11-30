@@ -46,22 +46,20 @@ const pr = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-test("[REQ-BIND-4] pr-state: Draft-PR, alle Checks grün -> facts.draft true, phase gated (Critic steht aus)", () => {
+test("[REQ-BIND-4] pr-state: Draft-PR, alle Checks grün -> facts.draft true, phase pr-open (Fassung 2: jeder offene devloop/*-PR)", () => {
   const { status, out } = runWithGh(pr({ isDraft: true }));
   expect(status).toBe(0);
   expect(out.facts.draft).toBe(true);
   expect(out.facts.checks).toBe("green");
-  expect(out.reconstructed.phase).toBe("gated");
+  expect(out.reconstructed.phase).toBe("pr-open");
   expect(out.reconstructed.gateVerdict).toBe("green");
-  expect(out.reconstructed.ready).not.toBe(true);
 });
 
-test("[REQ-BIND-4] pr-state: nicht Draft, grün -> facts.draft false, merge-pending, ready true", () => {
+test("[REQ-BIND-4] pr-state: nicht Draft, grün -> facts.draft false, pr-open", () => {
   const { status, out } = runWithGh(pr({ isDraft: false }));
   expect(status).toBe(0);
   expect(out.facts.draft).toBe(false);
-  expect(out.reconstructed.phase).toBe("merge-pending");
-  expect(out.reconstructed.ready).toBe(true);
+  expect(out.reconstructed.phase).toBe("pr-open");
 });
 
 test("[REQ-BIND-4] pr-state: isDraft fehlt -> Exit != 0 (fail-closed, kein Raten)", () => {
