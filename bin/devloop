@@ -20,6 +20,7 @@ const ALLOWED = [
   "pr-state",
   "cleanup",
   "run-state",
+  "seam-check",
   "spec-critic-verdict",
   "spec-review-need",
 ];
