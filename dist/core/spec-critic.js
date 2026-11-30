@@ -1,0 +1,91 @@
+// Spec critic output validation (#46, REQ-SPECKRIT-2/5). The status comes ONLY from validating the
+// raw output against the schema, never from a field the critic supplies. Anything that does not
+// validate is "not-run", never "completed without findings" (fail-closed at spec-pr-open).
+export const SPEC_KATEGORIEN = [
+    "widerspruch",
+    "luecke",
+    "nicht_verlangt",
+    "offene_auslegung",
+    "offene_entscheidung",
+];
+/** Kategorien, deren blocker die Rueckkante an specify ausloesen (REQ-SPECKRIT-3). */
+const BLOCKING_KATEGORIEN = ["widerspruch", "luecke", "nicht_verlangt"];
+const isStr = (x) => typeof x === "string";
+function toFinding(x, idx) {
+    if (!x || typeof x !== "object" || Array.isArray(x))
+        return `Befund ${idx}: kein Objekt`;
+    const f = x;
+    if (!isStr(f.req) || f.req.trim() === "")
+        return `Befund ${idx}: req fehlt`;
+    if (!isStr(f.kategorie) || !SPEC_KATEGORIEN.includes(f.kategorie)) {
+        return `Befund ${idx}: kategorie ungueltig`;
+    }
+    if (f.schwere !== "blocker" && f.schwere !== "hinweis")
+        return `Befund ${idx}: schwere ungueltig`;
+    if (!isStr(f.beleg))
+        return `Befund ${idx}: beleg fehlt`;
+    if (!isStr(f.begruendung))
+        return `Befund ${idx}: begruendung fehlt`;
+    const out = {
+        req: f.req,
+        kategorie: f.kategorie,
+        schwere: f.schwere,
+        beleg: f.beleg,
+        begruendung: f.begruendung,
+    };
+    if (f.kategorie === "offene_entscheidung") {
+        const o = f.optionen;
+        if (!Array.isArray(o) || o.length < 2 || o.length > 4)
+            return `Befund ${idx}: optionen verlangt 2 bis 4 Eintraege`;
+        const optionen = [];
+        for (const e of o) {
+            const r = e;
+            if (!r || typeof r !== "object" || !isStr(r.option) || r.option === "" || !isStr(r.folge) || r.folge === "") {
+                return `Befund ${idx}: optionen-Eintrag ohne option/folge`;
+            }
+            optionen.push({ option: r.option, folge: r.folge });
+        }
+        if (!isStr(f.empfehlung) || f.empfehlung.trim() === "")
+            return `Befund ${idx}: empfehlung fehlt`;
+        out.optionen = optionen;
+        out.empfehlung = f.empfehlung;
+    }
+    return out;
+}
+// Pure JSON text, or exactly one ```json fence around it (whitespace around is fine). Any other
+// prose -> undefined (not-run): the schema is the only channel, prose could smuggle a second verdict.
+function verdictObject(raw) {
+    let text = raw.trim();
+    const fence = text.match(/^```json[ \t]*\r?\n([\s\S]*?)\r?\n?```$/);
+    if (fence)
+        text = fence[1].trim();
+    try {
+        const v = JSON.parse(text);
+        return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+export function parseSpecCriticOutput(raw, round) {
+    const notRun = (reason) => ({ status: "not-run", round, reason });
+    const obj = verdictObject(raw);
+    if (!obj)
+        return notRun("weder reiner JSON-Text noch genau ein ```json-Zaun");
+    if (!Array.isArray(obj.findings))
+        return notRun("findings ist kein Array");
+    const findings = [];
+    for (let i = 0; i < obj.findings.length; i++) {
+        const f = toFinding(obj.findings[i], i + 1);
+        if (typeof f === "string")
+            return notRun(f);
+        findings.push(f);
+    }
+    return {
+        status: "completed",
+        round,
+        blockers: findings.filter((f) => f.schwere === "blocker" && BLOCKING_KATEGORIEN.includes(f.kategorie)).length,
+        openDecisions: findings.filter((f) => f.kategorie === "offene_entscheidung").length,
+        findings,
+    };
+}

@@ -5,14 +5,15 @@ installiert (siehe [README](./README.md)).
 
 ## Mentales Modell (in einem Absatz)
 
-Eine lineare Kette `specify → spec-to-tests → implement → critic`, dirigiert vom Driver
+Eine lineare Kette `specify → spec-critic → spec-to-tests → implement → critic`, dirigiert vom Driver
 `/devloop:loop`. Jede Station ist ein **isolierter Subagent mit frischem Kontext** (damit
 z.B. der, der Tests schreibt, nicht der ist, der den Code schreibt). Der Driver hält an
-**zwei harten Mensch-Stopps** an — **Spec-Review** und **T3-Merge** — und läuft dort nicht
-durch, sondern übergibt an dich. Die Freigabe ist **server-autoritativ**: ein **Mensch per
-GitHub-PR-Review** (CODEOWNERS), den der Agent technisch nicht fälschen kann. Lokal läuft die
-innere Schleife schnell (Lichter aus, Gates advisorisch); die **Autorität** sitzt außen auf
-CI + Branch-Protection.
+**Mensch-Stopps** an. Seit v0.18.0 läuft die **ganze Kette lokal** und endet in **einem PR**
+(Spec, Tests, Code); lokal hält sie nur bei einer echten offenen **Produktentscheidung**
+(Antwort im Chat). Das Haupttor ist das **Review dieses PR**, für jedes Tier. Die Freigabe dort ist
+**server-autoritativ**: ein **Mensch per GitHub-PR-Review** (CODEOWNERS), den der Agent technisch nicht
+fälschen kann. Lokal läuft die innere Schleife schnell (Lichter aus, Gates advisorisch); die
+**Autorität** sitzt außen auf CI + Branch-Protection.
 
 ---
 
@@ -30,7 +31,7 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
 1. **`devloop-precondition-check` als Required Status Check** in der Branch-Protection von
    `main` aktivieren.
 2. **Branch Protection** für die Stopps:
-   - *Require a review from Code Owners* (= der Spec-Review-/T3-Merge-Mensch).
+   - *Require a review from Code Owners* (= der Review-/T3-Merge-Mensch).
    - *Dismiss stale pull request approvals when new commits are pushed* (= Content-Bindung:
      neuer Commit verwirft die Freigabe).
    - Den **Agenten von Approve/Merge ausschließen** (er darf nur vorschlagen).
@@ -48,13 +49,18 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
      auf die Pfade, die `spec-to-tests` wirklich autort (deine Käfig-Services / Twin-Areas),
      sonst blockiert `verify-unskip` jeden gewöhnlichen PR, der eine normale aktive Testdatei
      hinzufügt. Fehlt die Datei (oder ist sie kaputt), gilt fail-closed „alles verwaltet".
+   - `.devloop/config.json` → `specReview.globs` — **Sicherheitspfade** (JSON-Array nicht-leerer Globs, seit v0.18.0).
+     Trifft ein Pfad, den die Spec unter „Berührte Pfade“ nennt oder den der PR ändert, einen dieser Globs,
+     steht das als Hinweis im PR-Body (kein Stopp, das Review ist ohnehin Pflicht). Fehlt das Feld (oder die Datei), gilt `["**/auth/**", "**/security/**", "**/payment/**"]`.
+     Ungültig (kein Array, leeres Array, Element kein nicht-leerer String, oder `config.json` kein JSON) → alles gilt als
+     sicherheitsrelevant (fail-closed). Gelesen aus der **Basis**, nicht aus dem PR.
    - `.devloop/spec-globs.json` — **was als Spec-Datei gilt** (JSON-Array nicht-leerer Globs). Fehlt die
      Datei, gilt `["**/spec.md"]`; eigene Globs **ersetzen** den Default. Ungültig (kein JSON, kein Array,
      **leeres Array**, Element kein nicht-leerer String) → `verify-review` failt fail-closed, bei jedem PR.
      Beispiel: `["docs/specs/*.md"]`. Die Globs werden aus der **Basis** gelesen (`git show origin/<base>:.devloop/spec-globs.json`), nicht aus dem PR: Eine Änderung der Datei wirkt erst nach dem Merge, ein PR kann sich so nicht selbst aus der Spec-Erkennung nehmen. Fehlt die Datei in der Basis, gilt der Default.
    - **Glob-Semantik (seit v0.15.0, für alle Glob-Angaben:** tier-map, protected-globs, managed-tests, spec-globs, CODEOWNERS-Deckung**):** `**` passt auf jedes Zeichen inkl. `/`, `*` und `?` nur innerhalb eines Segments. Zeilenenden (LF, CR, U+2028, U+2029) im Pfad sind gewöhnliche Zeichen, die Gates greifen also auch auf Pfaden mit Zeilenende.
 5. **CODEOWNERS = das §9-Merge-Tor (wichtig).** CODEOWNERS muss decken:
-   - das **Spec-Verzeichnis** (z.B. `/.specify/specs/`) → erzwingt den Spec-Review-Stopp, tier-unabhängig.
+   - das **Spec-Verzeichnis** (z.B. `/.specify/specs/`) → erzwingt das Review des End-PR (Branch `devloop/spec/<slug>` ist eine Spec-Änderung), tier-unabhängig.
      **Pflicht seit v0.10.0 und wird erzwungen:** Bei jeder Spec-Änderung (Head-Branch `devloop/spec/*`
      **oder** ein Spec-Pfad im Diff) prüft `verify-review`, ob die **CODEOWNERS der Basis** (`origin/<base>`, per
      `git show`, nie aus dem PR-HEAD; erste existierende Datei aus `.github/CODEOWNERS`, `CODEOWNERS`,
@@ -77,7 +83,7 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
      **Nach dem Update auf v0.11.0 ist die erste Config-Änderung rot**, bis `/.devloop/ @OWNER` in der CODEOWNERS
      der Basis steht; `/devloop:init` legt die Zeile an bzw. meldet die Lücke in `notes`;
    - **alle T2/T3-Pfade aus deiner `tier-map`** (auth, migrations, contracts, `src/**`, …).
-   So funktioniert §9 serverseitig: **T0/T1 berührt keine CODEOWNER-Pfade → kein Review nötig → Auto-Merge;
+   So funktioniert §9 serverseitig (für PRs ohne Spec-Änderung): **T0/T1 berührt keine CODEOWNER-Pfade → kein Review nötig → Auto-Merge;
    T2/T3 berührt CODEOWNER-Pfade → required Review.** `verify-review` failt **nicht** auf „noch nicht
    approved" (sonst hinge ein veralteter FAILURE-Lauf, s. v0.2.4) — der T2/T3-Block kommt aus CODEOWNERS.
    > **Drift-Achtung:** Die **tier-map-T2/T3-Pfade müssen ⊆ CODEOWNER-Pfade** sein. Klafft das auseinander,
@@ -124,13 +130,17 @@ Danach **von Hand** (das ist der Anker, der Selbst-Freigabe verhindert):
 
 > Prüfen, ob alle Wächter stehen: `devloop check-guardians <repo>` (exit 0 = bereit).
 
-**Upgrade/Migration (z.B. v0.1 → v0.2):** `init` überschreibt **nichts** still. Den veralteten
-Workflow zieht nur `init <repo> --force` nach; eine vorhandene `tools/tier-map.json` wird **nicht**
-von einer Default-Map beschattet. **Lies die `notes` im init-Output.** Den Workflow selbst muss ein
-**Mensch pushen** — eine Bot-GitHub-App ohne `workflows`-Permission wird beim Push auf
-`.github/workflows/**` abgelehnt (gewolltes Sicherheitsverhalten: der Agent darf die Gates nicht ändern).
-
----
+**Upgrade auf v0.18.0 (lokale Kette mit Spec-Kritik, ein PR am Ende, #46):** Für Ziel-Repos gibt es **keine neue Pflicht**.
+Die CODEOWNERS-Deckung der Spec-Pfade bleibt nötig (`verify-review` unverändert: REQ-SPECGATE-1..9), und `specReview.globs`
+(s. o.) ist optional. Was sich ändert:
+- Es gibt **keinen Spec-PR** mehr. Der eine PR am Ende läuft auf `devloop/spec/<slug>` und enthält Spec, Tests, Code und die
+  Messdatei `.devloop/spec-kritik/<slug>.json`. Als Spec-Änderung braucht er für **jedes Tier** ein menschliches Review.
+- **T0/T1 mergen nicht mehr automatisch**, weil jede devloop-Änderung eine Spec trägt. (Ein späterer PR ohne Spec-Änderung auf
+  `devloop/<slug>` verhält sich wie bisher, inkl. `verify-unskip`.)
+- Die Trennung von Tests und Code prüft der Driver **lokal** (`verify-unskip` gegen den Commit mit den Tests). Wer die
+  Historie umschreibt, umgeht das; nur das Review am Ende sichert das ab.
+- Ein abgebrochener Lauf existiert nur lokal (Zustandsdatei unter `$(git rev-parse --git-common-dir)/devloop/`, Branch).
+  `/devloop:resume <slug>` setzt ihn fort.
 
 ## 2. Ein Feature durchlaufen
 
@@ -138,42 +148,50 @@ von einer Default-Map beschattet. **Lies die `notes` im init-Output.** Den Workf
 /devloop:loop <feature-beschreibung>
 ```
 
-Was passiert (Spec-PR-zuerst; der Driver gehorcht dem getesteten Kern, trifft nichts selbst):
+Was passiert (lokal, ein PR am Ende; der Driver gehorcht dem getesteten Kern, trifft nichts selbst):
 
 1. **Wächter-Vorbedingung** — fehlt ein Wächter → Stopp + Meldung (kein Auto-Loop).
-2. **specify** (Subagent) → `spec.md` (User Story, EARS-Kriterien mit `REQ-`-IDs, vorläufiges Tier).
+2. **specify** (Subagent) → `spec.md` (User Story, EARS-Kriterien mit `REQ-`-IDs, vorläufiges Tier,
+   `## Annahmen`, `## Berührte Pfade`). Im Normalfall ohne Rückfragen an dich.
+   **spec-critic** (frischer, nur lesender Subagent) prüft die ganze Spec gegen Issue, genannte Dokumente und
+   `constitution.md`. Blocker (`widerspruch`, `luecke`, `nicht_verlangt`) gehen per Rückkante an `specify`, höchstens
+   2 Runden; danach laufen offene Befunde weiter und landen im PR-Body. Jede Runde steht in
+   `.devloop/spec-kritik/<slug>.json` (Messung).
+   **▣ Lokaler Stopp nur bei offener Produktentscheidung:** 1 bis 5 `offene_entscheidung` → der Driver fragt dich im Chat
+   (nur die Fragen, mit Optionen, Folge für Nutzer und Empfehlung); `specify` trägt deine Antwort unter „Entscheidungen des
+   Menschen“ ein. Mehr als 5 oder kein gültiges Verdikt des Kritikers → Stopp `spec-review` mit Grund (weiter oder abbrechen).
 3. **spec-to-tests** (eigener Subagent) → zu jeder `REQ-`-ID **vollständige, aber `.skip`'te** Tests
-   (nach EARS-Typ). `main` bleibt grün (Trace zählt Skips, Vitest rötet nicht).
+   (nach EARS-Typ). Der Commit wird als `testsCommit` gemerkt.
    - *(optional, nur bei `.devloop` `twin.enabled`)* **spec-to-twin** läuft als **eigener** Subagent
      (sieht die Tests **nicht**) und legt ein unabhängiges Verhaltens-**Orakel** dazu: triviales
      Referenzmodell + REQ-getaggte Invarianten + Adapter + fast-check `modelRun`, `.skip`'t, im
      geschützten Twin-Pfad — aus Domänen-Wahrheiten, **nicht** aus den EARS-Kriterien (Anti-Re-Anchor).
-     Wandert mit auf den Spec-PR (prüft Korrektheit, nicht nur Spec-Treue).
-4. **Spec-PR öffnen** (`OPEN_SPEC_PR`) → Spec + geskippte Tests (+ ggf. Twin) als eigener PR gegen `main`.
-5. **▣ STOPP: Spec-Review** — der Driver beendet den Turn. **Du/ein zweiter Mensch** reviewst
-   den Spec-PR (Spec *und* Tests zusammen) und gibst ihn per **GitHub-CODEOWNER-Review** frei (§3).
-6. **Spec mergen** (`MERGE_SPEC_PR`) → Spec-PR nach `main`, `git pull`. `implement` baut auf `main`.
-7. **implement** (eigener, isolierter Subagent) → entfernt **nur** das `.skip` und schreibt den
-   Code (nie Tests ändern — `verify-unskip` prüft das). Voller Gate-Satz lokal advisorisch, öffnet
-   den **Implementierungs-PR**.
-8. **Gates auf CI** (autoritativ) — typecheck/lint/test, Mutation-Ratchet, Semgrep,
-   `devloop-precondition-check`, `verify-unskip`, Tier aus dem Diff. Rot → Defektsignal über
-   `gh`-Rückkanal → neue `implement`-Runde (Rückkante, Max-Iter + Eskalation).
-9. **critic** (eigener Subagent, adversarial) → strukturiertes Verdikt.
+4. **implement** (eigener, isolierter Subagent) → entfernt **nur** das `.skip` und schreibt den
+   Code (nie Tests ändern). Voller Gate-Satz lokal advisorisch, committet lokal, **öffnet keinen PR**.
+5. **critic** (eigener Subagent, adversarial) → strukturiertes Verdikt.
    - *(optional, nur für Tiers in `.devloop` `smoke.tiers`)* **smoke** (eigener Subagent, ändert
-     nichts am Repo) nach einem akzeptierten Verdikt, **vor** `MARK_READY`: ermittelt, **wer** den
+     nichts am Repo) nach einem akzeptierten Verdikt, **vor** dem PR: ermittelt, **wer** den
      geänderten Pfad aufruft (mit `datei:zeile`), wählt danach Browser, API (echte Tokens) oder CLI,
-     baut den lokalen Stack nach `smoke.setup` auf dem PR-Stand auf und misst je Fall die Wirkung
+     baut den lokalen Stack nach `smoke.setup` auf dem Branch-Stand auf und misst je Fall die Wirkung
      vorher/nachher. Ergebnis leitet `smoke-verdict` ab (`failed` → Rückkante, `not-run` → ein
-     Neustart, dann Eskalation). Bericht + **Abnahme-Anleitung** kommen als PR-Kommentar; der Stack
+     Neustart, dann Eskalation). Die **Abnahme-Anleitung** kommt in den PR-Body; der Stack
      bleibt für deine Abnahme laufen. Ersetzt sie nicht: Ob die Intention erreicht ist, prüft ein Mensch.
      **Grenzen** (nicht maschinell prüfbar, nur per Prompt und deinem Blick auf den Bericht): dass
      `effect` wirklich mehr als ein HTTP-Status ist, dass `not-applicable` stimmt, und dass die
      Station den Arbeitsbaum nicht verändert hat.
-10. **Merge je Tier:** T0/T1 Auto-Merge bei grün · T2 required Reviewer · **▣ STOPP: T3-Merge**.
+6. **Lokale Trennung** (`VERIFY_SEAM`): `verify-unskip` gegen den `testsCommit`. Verletzung oder Lesefehler → kein PR,
+   neue `implement`-Runde.
+7. **PR öffnen** (`OPEN_PR`): Push von `devloop/spec/<slug>`, **ein PR** (nicht Draft) mit Spec, Tests, Code und Messdatei.
+   Der Body zeigt dem Review: REQ-Delta gegen die Basis, Treffer auf Sicherheitspfade (`specReview.globs`, nur Hinweis),
+   offene Befunde des Spec-Kritikers, Annahmen, deine Chat-Entscheidungen, die Ledger-Tabelle (leere Teile: „keine“).
+8. **Gates auf CI** (autoritativ) — typecheck/lint/test, Mutation-Ratchet, Semgrep,
+   `devloop-precondition-check`, Tier aus dem Diff. Rot → Defektsignal über den
+   `gh`-Rückkanal → neue `implement`-Runde (Rückkante, Max-Iter + Eskalation), Push auf denselben PR.
+9. **▣ STOPP: Review** — für **jedes** Tier (`merge-review`, T3: `t3-merge`). Du reviewst den PR (REQ-Delta, Annahmen,
+   Entscheidungen, Abnahme) und gibst per **GitHub-CODEOWNER-Review** frei; kein Auto-Merge. „Changes requested“ ist eine
+   Rückkante: an `specify`, wenn das Review die Spec betrifft, sonst an `implement`, dann erneut durch Kritik und Gates.
 
-> **Zwei PRs, zwei Mensch-Tore:** der **Spec-PR** (Schritt 5, Spec-Review §5.1) und der
-> **Implementierungs-PR** (Schritt 10, Merge-Stopp §9). Beide sind echte CODEOWNER-Reviews (Anker b).
+> **Ein PR, ein Mensch-Tor:** das Review des End-PR (Anker b). Lokal hält die Kette nur bei offener Produktentscheidung.
 
 ### Eine Spec ändern (Rückschleife)
 
@@ -190,7 +208,7 @@ SDD: **erst die Spec ändern, dann den Code regenerieren.** Läuft als *dieselbe
    Definition. Jede Änderung im Block (auch Implementierungshinweise, „Quelle: …“, Detektor-Absätze)
    löst Neuableitung aus; ein Kriterium, das nur per Verweis von einem anderen abhängt, ändert sich
    für `req-delta` nicht mit.
-3. Spec-PR auf `devloop/spec/<slug>` → Review → Merge.
+3. Lokal durch Kritik, Tests, Implementierung; ein PR auf `devloop/spec/<slug>` → Review → Merge.
 4. `implement` entskippt die neuen + geänderten Tests, zieht den **Code** nach und entfernt **toten
    Code** für entfernte REQs. An Tests weiterhin nur `.skip` entfernen.
 
@@ -214,9 +232,9 @@ später (oder woanders) auf GitHub reviewen und dann in einer **frischen** Sessi
 Es gibt **keinen lokalen Run-State** — der Zustand wird **zustandslos aus GitHub** rekonstruiert
 (PR-Branch → spec/impl, State, `reviewDecision`, CI-Status). Besonders nach **„changes requested":**
 der Reject ist ein Defektsignal → `/devloop:resume` liest die Review-Kommentare und fährt die
-Rückkante (Impl-PR → re-implement auf demselben Branch; Spec-PR → re-spec). Du startest nie von vorn.
+Rückkante (End-PR → re-implement oder re-spec auf demselben Branch). Ein lokaler Lauf ohne PR: `/devloop:resume <slug>` liest die Zustandsdatei. Du startest nie von vorn.
 
-> **Auto-Merge (Variant-B vollzug von §9):** `/devloop:init` scaffoldet optional einen dünnen
+> **Auto-Merge (Variant-B vollzug von §9; seit v0.18.0 nur noch für PRs ohne Spec-Änderung, devloop-PRs tragen immer eine):** `/devloop:init` scaffoldet optional einen dünnen
 > `auto-merge.yml`-Caller der **öffentlichen reusable Workflow** `mayflower/devloop/.github/workflows/auto-merge.yml`
 > (token-frei, gepinnt, `bot-login` aus `.devloop/bot-logins.json`). Zwei Jobs: `enable-auto-merge`
 > (armt GitHubs natives Auto-Merge für Bot-PRs) und `update-behind` (zieht nach jedem main-Merge alle
@@ -226,14 +244,15 @@ Rückkante (Impl-PR → re-implement auf demselben Branch; Spec-PR → re-spec).
 
 ---
 
-## 3. Die zwei Stopps — wie du freigibst (Anker b)
+## 3. Die Stopps — wie du freigibst (Anker b)
 
-Der Driver kann sich **nicht selbst** freigeben. Eine Freigabe ist gültig nur als
+Der Driver kann sich **nicht selbst** freigeben. Eine Freigabe des PR ist gültig nur als
 **GitHub-PR-Review durch einen Menschen** (CODEOWNER), und nur auf den **aktuellen** Commit.
 
-- **Spec-Review:** Die Spec liegt im PR (unter CODEOWNERS). Du prüfst sie und klickst auf
-  GitHub **Approve**. `verify-review` auf CI bestätigt: ein Mensch (nicht Autor, nicht
-  Agent-Bot) hat den aktuellen HEAD approved → der Driver darf weiter zu `spec-to-tests`.
+- **Lokale Stopps (`decision`, `spec-review`):** Du antwortest im **Chat**, nicht auf GitHub. Sie sind keine CI-Gates; das
+  Review des End-PR sichert die Kette ab.
+- **Review des End-PR (`merge-review`, jedes Tier):** Du prüfst den PR und klickst auf GitHub **Approve**. `verify-review` auf CI
+  bestätigt: ein Mensch (nicht Autor, nicht Agent-Bot) hat den aktuellen HEAD approved → der Driver mergt.
 - **T3-Merge:** Branch-Protection verlangt den CODEOWNER-Approve + grüne Checks; der Agent
   ist vom Merge ausgeschlossen. Du gibst frei → Merge.
 

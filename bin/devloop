@@ -19,6 +19,9 @@ const ALLOWED = [
   "req-delta",
   "pr-state",
   "cleanup",
+  "run-state",
+  "spec-critic-verdict",
+  "spec-review-need",
 ];
 const [sub, ...rest] = process.argv.slice(2);
 
