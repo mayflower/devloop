@@ -89,6 +89,7 @@ test("the loop skill drives the spec-PR-first flow (OPEN_SPEC_PR + MERGE_SPEC_PR
   const md = read("skills/loop/SKILL.md");
   expect(md).toMatch(/OPEN_SPEC_PR/);
   expect(md).toMatch(/MERGE_SPEC_PR/);
+  expect(md).toMatch(/spec-critic/); // #46: Spec-Kritiker vor spec-to-tests
   expect(md).toMatch(/devloop\/spec\//); // spec-PR branch convention drives verify-unskip's PR-type gate
 });
 

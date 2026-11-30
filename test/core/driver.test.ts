@@ -39,11 +39,19 @@ test("init spawns specify", () => {
   expect(nextAction(base({ phase: "init" }))).toEqual({ kind: "SPAWN_STATION", station: "specify" });
 });
 
-test("specified spawns spec-to-tests (tests are authored before the spec-review stop)", () => {
+test("[REQ-SPECKRIT-1] specified spawns spec-critic first (no verdict yet)", () => {
   expect(nextAction(base({ phase: "specified" }))).toEqual({
     kind: "SPAWN_STATION",
-    station: "spec-to-tests",
+    station: "spec-critic",
   });
+});
+
+test("[REQ-SPECKRIT-1] specified with a clean spec-critic verdict spawns spec-to-tests (tests are authored before the spec PR)", () => {
+  const s = {
+    ...base({ phase: "specified" }),
+    specCritic: { status: "completed", round: 1, blockers: 0, openDecisions: 0 },
+  } as DriverState;
+  expect(nextAction(s)).toEqual({ kind: "SPAWN_STATION", station: "spec-to-tests" });
 });
 
 test("tests-written opens the spec PR (spec + skipped tests) for review", () => {
@@ -51,8 +59,20 @@ test("tests-written opens the spec PR (spec + skipped tests) for review", () => 
 });
 
 // --- Invariant 2: spec-review stop is not skippable (now on the spec PR) -------
-test("spec-review stop is not skippable: spec-pr-open without approval stops for the human", () => {
+// Umgestellt auf #46: der Stopp haengt an den Bedingungen (REQ geaendert, Sicherheitspfad, ungueltiges
+// Verdikt, > 5 offene Entscheidungen, Altzustand ohne Verdikt). Die vollstaendige Matrix steht in
+// driver-spec-kritik.test.ts; hier die Gegenprobe "nicht ueberspringbar" fuer den Altzustand und REQ-Aenderung.
+test("spec-review stop is not skippable: spec-pr-open without verdict (legacy state) stops for the human", () => {
   const s = base({ phase: "spec-pr-open", humanApprovals: {} });
+  expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "spec-review" });
+});
+
+test("spec-review stop is not skippable: a changed REQ stops even with a clean verdict", () => {
+  const s = {
+    ...base({ phase: "spec-pr-open", humanApprovals: {} }),
+    specCritic: { status: "completed", round: 1, blockers: 0, openDecisions: 0 },
+    specNeedsHuman: { reqChanged: true, securityPath: false },
+  } as DriverState;
   expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "spec-review" });
 });
 
@@ -61,12 +81,14 @@ test("after spec-review approval, the spec PR is merged (not code yet)", () => {
   expect(nextAction(s)).toEqual({ kind: "MERGE_SPEC_PR" });
 });
 
-test("spec-review is required for EVERY tier", () => {
+test("spec-review is required for EVERY tier when a REQ changed (tier does not weaken the stop)", () => {
   for (const tier of ["T0", "T1", "T2", "T3"] as const) {
-    expect(nextAction(base({ tier, phase: "spec-pr-open", humanApprovals: {} }))).toEqual({
-      kind: "STOP_FOR_HUMAN",
-      stop: "spec-review",
-    });
+    const s = {
+      ...base({ tier, phase: "spec-pr-open", humanApprovals: {} }),
+      specCritic: { status: "completed", round: 1, blockers: 0, openDecisions: 0 },
+      specNeedsHuman: { reqChanged: true, securityPath: false },
+    } as DriverState;
+    expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "spec-review" });
   }
 });
 
