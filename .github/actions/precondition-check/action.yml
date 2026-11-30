@@ -52,6 +52,8 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         HEAD_REF: ${{ github.event.pull_request.head.ref }}
         REPO: ${{ github.repository }}
+        # PR body (marker devloop:decision-open, #46): only ever read via the environment, never interpolated into the script.
+        PR_BODY: ${{ github.event.pull_request.body }}
       run: |
         set -o pipefail
         REVIEWS=$(gh api "repos/$REPO/pulls/$PR/reviews" \
@@ -64,8 +66,9 @@ runs:
           --arg headRef "$HEAD_REF" \
           --arg baseRef "origin/$BASE" \
           --arg tier "$(jq -r .tier tier.json)" \
+          --arg prBody "$PR_BODY" \
           --argjson diff "$DIFF" \
-          '{reviews:$reviews, prAuthor:$prAuthor, headSha:$headSha, tier:$tier, diffPaths:$diff, headRef:$headRef, baseRef:$baseRef, repo:"."}' \
+          '{reviews:$reviews, prAuthor:$prAuthor, headSha:$headSha, tier:$tier, diffPaths:$diff, headRef:$headRef, baseRef:$baseRef, repo:".", prBody:$prBody}' \
           | node "$GITHUB_ACTION_PATH/../../../dist/cli/verify-review.js"
 
     - name: Verify implement only un-skipped tests (test<->code seam, §11 #3)

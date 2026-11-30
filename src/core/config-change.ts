@@ -15,10 +15,20 @@ export const BOT_LOGINS_PATH = ".devloop/bot-logins.json";
 /** Config-Pfade: alles unter `.devloop/` plus die tier-map-Kandidaten ausserhalb davon. */
 export const CONFIG_GLOBS: readonly string[] = [".devloop/**", "tools/tier-map.json", "tier-map.json"];
 
+/**
+ * Messdateien des Spec-Kritikers (#46, REQ-MESS-1/2). Der Treiber schreibt sie im Spec-PR; sie sind
+ * Messdaten, keine Regeln. Als Config-Pfad bliebe jeder Spec-PR ohne REQ-Aenderung hinter einer
+ * Approval (REQ-ENTSCHEID-4 waere tot). Sie steuern nur REQ-SICHER-2 (Zusatzpflicht), nie eine Lockerung
+ * der Regeln, nach denen ein PR geprueft wird.
+ */
+export const SPEC_KRITIK_GLOB = ".devloop/spec-kritik/**";
+
 export class ConfigInvalidError extends Error {}
 
-export const configPaths = (diffPaths: string[]): string[] =>
-  diffPaths.filter((p) => matchesAnyGlob(p, [...CONFIG_GLOBS]));
+const isConfigPath = (p: string): boolean =>
+  matchesAnyGlob(p, [...CONFIG_GLOBS]) && !matchesAnyGlob(p, [SPEC_KRITIK_GLOB]);
+
+export const configPaths = (diffPaths: string[]): string[] => diffPaths.filter(isConfigPath);
 
 export const isConfigChange = (diffPaths: string[]): boolean => configPaths(diffPaths).length > 0;
 
@@ -49,7 +59,7 @@ export function isInitialAdoption(repo: string, baseRef: string): boolean {
   } catch (e) {
     throw new ConfigInvalidError(`Basis ${baseRef} nicht lesbar: ${(e as Error).message}`);
   }
-  return !out.split("\0").some((p) => p !== "" && matchesAnyGlob(p, [...CONFIG_GLOBS]));
+  return !out.split("\0").some((p) => p !== "" && isConfigPath(p));
 }
 
 /** Parst ein JSON-Array von Strings (leeres Array ist gueltig). Sonst ConfigInvalidError. */

@@ -27,7 +27,7 @@ function objectEnd(s, start) {
     return -1;
 }
 // First JSON object in the text that has a `findings` field (text/fences around it are fine).
-function findVerdictObject(raw) {
+export function findVerdictObject(raw) {
     let i = raw.indexOf("{");
     while (i !== -1) {
         const end = objectEnd(raw, i);

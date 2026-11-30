@@ -3,14 +3,19 @@
 // merely its executor; the safety-relevant invariants live HERE and are unit-tested.
 //
 // Flow (spec-PR-first, surfaced by the Obol pilot): the spec + its (skipped) tests are
-// reviewed as their own PR BEFORE any code, so the spec-review stop has a real reviewable
-// HEAD (anchor b) and the artifact handoff runs via merge-to-main -> pull:
-//   specify -> spec-to-tests(skipped) -> OPEN_SPEC_PR -> spec-review stop -> MERGE_SPEC_PR
+// reviewed as their own PR BEFORE any code, so a spec stop has a real reviewable HEAD (anchor b)
+// and the artifact handoff runs via merge-to-main -> pull:
+//   specify -> spec-critic (back-edge to specify, max 2) -> spec-to-tests(skipped) -> OPEN_SPEC_PR
+//   -> [human stop only if needed, see invariant 2] -> MERGE_SPEC_PR
 //   -> implement (unskip + code) -> gates -> critic -> merge.
 //
 // Invariants proven by driver.test.ts (1:1 with the §8 Definition of Done):
 //   1. Guardians missing  -> REFUSE_GUARDIANS (no path loops without the guardians).
-//   2. Spec-review stop is not skippable (no branch leaves "spec-pr-open" without the token).
+//   2. (#46, REQ-SPECKRIT/ENTSCHEID) The spec stop is CONDITIONAL, never skippable when it applies.
+//      A human is required in spec-pr-open when: the spec critic did not run (fail-closed), a REQ
+//      was changed/removed or a security path is touched (specNeedsHuman), more than 5 open
+//      decisions remain, or specNeedsHuman is missing (fail-closed) -> "spec-review". 1..5 open
+//      decisions -> "decision" (only the questions). Otherwise MERGE_SPEC_PR without a human.
 //   3. T3-merge stop is not skippable; T0/T1 auto-merge at green.
 //   4. The driver NEVER produces an artifact inline — SPAWN_STATION is the only producer.
 //   5. The back-edge feedback is a defect SIGNAL, never a solution (type-enforced).
@@ -25,6 +30,45 @@
 //      produced by the smoke-verdict CLI, never by the station's own label. "failed" is a defect
 //      signal (back-edge), "not-run" is retried once, then ESCALATE. Tiers not opted in: unchanged.
 import { nextLoopDecision } from "./loop.js";
+// Spec critic rounds: at most 2 back-edges to specify, the 3rd round's blockers do not stop the chain.
+const MAX_SPEC_CRITIC_ROUNDS = 3;
+function specCriticGate(state) {
+    const c = state.specCritic;
+    if (!c)
+        return { kind: "SPAWN_STATION", station: "spec-critic" };
+    if (c.status === "not-run") {
+        // One retry; a second not-run goes on to spec-to-tests, the stop comes at spec-pr-open (fail-closed).
+        return c.retried
+            ? { kind: "SPAWN_STATION", station: "spec-to-tests" }
+            : { kind: "SPAWN_STATION", station: "spec-critic" };
+    }
+    if (c.blockers > 0 && c.round < MAX_SPEC_CRITIC_ROUNDS) {
+        return { kind: "SPAWN_STATION", station: "specify" };
+    }
+    return { kind: "SPAWN_STATION", station: "spec-to-tests" };
+}
+// Invariant 2: which human stop (if any) stands between the spec PR and its merge.
+function specPrGate(state) {
+    const c = state.specCritic;
+    const need = state.specNeedsHuman;
+    const fullReview = !c ||
+        c.status === "not-run" ||
+        !need ||
+        need.reqChanged === true ||
+        need.securityPath === true ||
+        c.openDecisions > 5;
+    if (fullReview) {
+        return state.humanApprovals["spec-review"]
+            ? { kind: "MERGE_SPEC_PR" }
+            : { kind: "STOP_FOR_HUMAN", stop: "spec-review" };
+    }
+    if (c.openDecisions >= 1) {
+        return state.humanApprovals["decision"] || state.humanApprovals["spec-review"]
+            ? { kind: "MERGE_SPEC_PR" }
+            : { kind: "STOP_FOR_HUMAN", stop: "decision" };
+    }
+    return { kind: "MERGE_SPEC_PR" };
+}
 function smokeRequired(state) {
     return (state.smokeTiers ?? []).includes(state.tier);
 }
@@ -98,9 +142,10 @@ export function nextAction(state) {
         case "init":
             return { kind: "SPAWN_STATION", station: "specify" };
         case "specified":
-            // Tests are authored by the independent station BEFORE the spec-review stop, so the
-            // reviewer sees spec + its (skipped) tests together. No code yet -> §5.1 preserved.
-            return { kind: "SPAWN_STATION", station: "spec-to-tests" };
+            // The spec critic (fresh, read-only) runs BEFORE spec-to-tests; blockers go back to specify.
+            // Tests are authored by the independent station BEFORE any spec stop, so a reviewer sees
+            // spec + its (skipped) tests together. No code yet -> §5.1 preserved.
+            return specCriticGate(state);
         case "tests-written":
             // When the twin is enabled, the independent oracle (reference model + invariants) is
             // authored by its OWN isolated station BEFORE the spec PR, so it is reviewed together with
@@ -111,15 +156,12 @@ export function nextAction(state) {
         case "twin-written":
             return { kind: "OPEN_SPEC_PR" };
         case "spec-pr-open":
-            // Invariant 2: the spec-review stop is hard for every tier (§5.1 root of trust). It is
-            // now a real CODEOWNER review on the spec PR (anchor b). Approved -> merge the spec.
-            // Changes requested -> re-spec (specify amends per the review), then re-review.
+            // Invariant 2 (#46): conditional spec stop, a real CODEOWNER review on the spec PR (anchor b)
+            // where it applies. Changes requested -> re-spec (specify amends per the review), then re-review.
             if (state.reviewDecision === "changes-requested") {
                 return { kind: "SPAWN_STATION", station: "specify" };
             }
-            return state.humanApprovals["spec-review"]
-                ? { kind: "MERGE_SPEC_PR" }
-                : { kind: "STOP_FOR_HUMAN", stop: "spec-review" };
+            return specPrGate(state);
         case "spec-merged":
             // Spec is on main; implement (separate, isolated) builds on it: unskip + code.
             return { kind: "SPAWN_STATION", station: "implement" };
