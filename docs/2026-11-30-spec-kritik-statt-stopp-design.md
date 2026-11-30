@@ -5,7 +5,7 @@
 > hält nur noch an, wenn eine Produktentscheidung offen ist, wenn ein bestehendes REQ geändert
 > oder gestrichen wird oder wenn die Änderung sicherheitsrelevant ist. Das Haupttor ist die
 > Abnahme des Ergebnisses.
-> Status: **Entwurf** (2026-11-30). Bis zur Umsetzung gilt der alte Stopp, auch für diese Spec.
+> Status: **abgenommen** (2026-11-30). Bis zur Umsetzung gilt der alte Stopp.
 
 ## Ist-Zustand (main, 7e694f6 — v0.17.0)
 
