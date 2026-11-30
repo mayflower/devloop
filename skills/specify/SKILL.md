@@ -10,6 +10,6 @@ Dies ist die **Standalone-Form** der specify-Station. Für orchestrierte Läufe 
 Folge der Stations-Definition `agents/devloop-specify.md`: User Story + EARS-Kriterien mit `REQ-<CTX>-<nr>`-IDs, **Tier deterministisch** via
 `node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/derive-tier.js` ableiten (nie selbst wählen), `spec.md` schreiben. Keinen Code, keine Tests.
 
-Keine Fragen im Normalfall: Kleinigkeiten stehen in `## Annahmen`, geplante Pfade in `## Berührte Pfade` (daraus leitest du das Tier ab, und sie lösen den Sicherheits-Stopp aus). Produktentscheidungen **ratest du nicht**; der Spec-Kritiker meldet sie als offene Entscheidung.
+Keine Fragen im Normalfall: Kleinigkeiten stehen in `## Annahmen`, geplante Pfade in `## Berührte Pfade` (daraus leitest du das Tier ab, und Treffer auf `specReview.globs` erscheinen als Hinweis im PR-Body, nicht als Stopp). Produktentscheidungen **ratest du nicht**; der Spec-Kritiker meldet sie als offene Entscheidung.
 
 Danach prüft in der orchestrierten Kette der **Spec-Kritiker** (`spec-critic`, Rückkante an dich im Amend-Modus, höchstens 2 Runden). Lokal hält die Kette nur an, wenn eine Produktentscheidung offen ist; deine Spec trägt die Antwort des Menschen unter „## Entscheidungen des Menschen“ ein. Alles Weitere sichert das Review des einen End-PR (siehe `/devloop:loop`). Im Einzelaufruf gibt es keinen Stopp.

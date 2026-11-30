@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isValidSlug } from "./slug.js";
 
 export type Seam = { status: "ok" } | { status: "violation" | "error"; detail: string };
 
@@ -29,7 +30,6 @@ export function seamFromVerifyUnskip(exitCode: number | null, stdout: string, st
   return { status: "error", detail: detail || `verify-unskip: exit ${exitCode}` };
 }
 
-const SLUG = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
 const SHA = /^[0-9a-f]{7,64}$/i;
 
 const git = (cwd: string, args: string[]): string =>
@@ -39,7 +39,7 @@ const err = (detail: string): Seam => ({ status: "error", detail });
 
 export function runSeamCheck(input: { repo: string; slug: string; testsCommit: string }): Seam {
   const { repo, slug, testsCommit } = input;
-  if (!SLUG.test(slug) || slug.includes("..") || slug.endsWith("/")) return err(`ungueltiger slug: ${JSON.stringify(slug)}`);
+  if (!isValidSlug(slug)) return err(`ungueltiger slug: ${JSON.stringify(slug)}`);
   if (!SHA.test(testsCommit)) return err(`ungueltiger testsCommit: ${JSON.stringify(testsCommit)}`);
   const branch = `devloop/spec/${slug}`;
   let tmp: string | undefined;
@@ -68,6 +68,15 @@ export function runSeamCheck(input: { repo: string; slug: string; testsCommit: s
     } catch {
       return err(`testsCommit ${testsCommit} ist kein Vorfahre von ${branch}`);
     }
+    // verify-unskip reads the managed scope from the base (testsCommit); if .devloop/managed-tests.json is absent
+    // there it falls back to the working tree, so implement could switch the seam off by touching it.
+    let changed: string[];
+    try {
+      changed = git(wt, ["diff", "--name-only", "-z", "--no-renames", testsCommit, "HEAD"]).split("\0");
+    } catch (e) {
+      return err(`Diff testsCommit..HEAD nicht lesbar: ${(e as Error).message}`);
+    }
+    if (changed.includes(".devloop/managed-tests.json")) return err("managed-tests.json nach testsCommit geändert");
     const cli = fileURLToPath(new URL("../cli/verify-unskip.js", import.meta.url));
     const r = spawnSync(process.execPath, [cli, wt, testsCommit, `devloop/${slug}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     const stdout = r.stdout ?? "";

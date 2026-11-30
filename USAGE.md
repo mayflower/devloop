@@ -179,7 +179,7 @@ Was passiert (lokal, ein PR am Ende; der Driver gehorcht dem getesteten Kern, tr
      **Grenzen** (nicht maschinell prüfbar, nur per Prompt und deinem Blick auf den Bericht): dass
      `effect` wirklich mehr als ein HTTP-Status ist, dass `not-applicable` stimmt, und dass die
      Station den Arbeitsbaum nicht verändert hat.
-6. **Lokale Trennung** (`VERIFY_SEAM`): `verify-unskip` gegen den `testsCommit`. Verletzung oder Lesefehler → kein PR,
+6. **Lokale Trennung** (`VERIFY_SEAM`): `seam-check` (temporärer Worktree auf `devloop/spec/<slug>`, `verify-unskip` gegen den `testsCommit`). Verletzung oder Lesefehler → kein PR,
    neue `implement`-Runde.
 7. **PR öffnen** (`OPEN_PR`): Push von `devloop/spec/<slug>`, **ein PR** (nicht Draft) mit Spec, Tests, Code und Messdatei.
    Der Body zeigt dem Review: REQ-Delta gegen die Basis, Treffer auf Sicherheitspfade (`specReview.globs`, nur Hinweis),
@@ -188,8 +188,8 @@ Was passiert (lokal, ein PR am Ende; der Driver gehorcht dem getesteten Kern, tr
    `devloop-precondition-check`, Tier aus dem Diff. Rot → Defektsignal über den
    `gh`-Rückkanal → neue `implement`-Runde (Rückkante, Max-Iter + Eskalation), Push auf denselben PR.
 9. **▣ STOPP: Review** — für **jedes** Tier (`merge-review`, T3: `t3-merge`). Du reviewst den PR (REQ-Delta, Annahmen,
-   Entscheidungen, Abnahme) und gibst per **GitHub-CODEOWNER-Review** frei; kein Auto-Merge. „Changes requested“ ist eine
-   Rückkante: an `specify`, wenn das Review die Spec betrifft, sonst an `implement`, dann erneut durch Kritik und Gates.
+   Entscheidungen, Abnahme) und gibst per **GitHub-CODEOWNER-Review** frei. Es gibt keinen Merge ohne dein Review; ein nativ armiertes Auto-Merge (`auto-merge.yml`) kann aber bei deiner Freigabe auslösen, also eventuell bevor der Driver `DONE` meldet. „Changes requested“ ist eine
+   Rückkante: an `specify`, wenn das Review die Spec betrifft, sonst an `implement`; danach erneut durch Kritik, Gates und `VERIFY_SEAM`, erst dann Push (`OPEN_PR`) auf denselben PR. Der Executor setzt dafür `phase` zurück und löscht `reviewDecision`, `critic`, `smoke`, `seam`.
 
 > **Ein PR, ein Mensch-Tor:** das Review des End-PR (Anker b). Lokal hält die Kette nur bei offener Produktentscheidung.
 
@@ -234,7 +234,7 @@ Es gibt **keinen lokalen Run-State** — der Zustand wird **zustandslos aus GitH
 der Reject ist ein Defektsignal → `/devloop:resume` liest die Review-Kommentare und fährt die
 Rückkante (End-PR → re-implement oder re-spec auf demselben Branch). Ein lokaler Lauf ohne PR: `/devloop:resume <slug>` liest die Zustandsdatei. Du startest nie von vorn.
 
-> **Auto-Merge (Variant-B vollzug von §9; seit v0.18.0 nur noch für PRs ohne Spec-Änderung, devloop-PRs tragen immer eine):** `/devloop:init` scaffoldet optional einen dünnen
+> **Auto-Merge (Variant-B vollzug von §9; seit v0.18.0 trägt jeder devloop-PR eine Spec-Änderung, sein armiertes Auto-Merge löst daher erst mit der menschlichen Freigabe aus):** `/devloop:init` scaffoldet optional einen dünnen
 > `auto-merge.yml`-Caller der **öffentlichen reusable Workflow** `mayflower/devloop/.github/workflows/auto-merge.yml`
 > (token-frei, gepinnt, `bot-login` aus `.devloop/bot-logins.json`). Zwei Jobs: `enable-auto-merge`
 > (armt GitHubs natives Auto-Merge für Bot-PRs) und `update-behind` (zieht nach jedem main-Merge alle

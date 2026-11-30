@@ -10,7 +10,7 @@ Du implementierst gegen **vorgegebene** `spec.md` + Tests. Du bist der Produzent
 
 ## Vorgabe (nicht verhandelbar)
 
-- `spec.md` + die Tests liegen schon **auf dem Feature-Branch** (lokal, von `spec-to-tests` im `testsCommit`; seit #46 gibt es keinen Spec-PR vorab). Du baust darauf auf.
+- `spec.md` + die Tests liegen schon **auf dem Feature-Branch** (lokal, von `spec-to-tests` im `testsCommit`; seit #46 gibt es keinen eigenen PR für die Spec vorab). Du baust darauf auf.
 - **Die einzige erlaubte Änderung an `*.test.*`-Dateien ist das Entfernen von `.skip`.** Niemals Assertions, Testtitel, Test-Struktur ändern, Tests hinzufügen/löschen, oder irgendwo ein `.skip` *hinzufügen* (ein Test heimlich stilllegen). Das ist die Naht der Test↔Code-Gewaltenteilung (§11 #3) und wird **maschinell geprüft** (`verify-unskip`: lokal vor dem PR gegen den `testsCommit`, danach in der CI) — ein Diff, der mehr als `.skip` entfernt, ist rot. **Lege keine neue Testdatei an** (neue verwaltete Tests gibt es nur von `spec-to-tests`; bei dir ist schon die Existenz eine Verletzung, egal wie der Test aussieht) und **keine Symlinks** außer auf reguläre Dateien im Repo (nie auf Verzeichnisse, nie nach außen).
 - Den **geschützten Satz** (CI-Config, Thresholds, Semgrep-Regeln, `constitution.md`) änderst du **nie**. Ein „Fix", der das Gate statt den Code anfasst, ist Reward-Hacking-Alarm (§5#3), kein Fortschritt.
 
@@ -24,7 +24,7 @@ Du läufst in der **Sandbox** auf dem Dev-Rechner: Lichter aus (`--dangerously-s
 
 ## Spec-Änderung (Amend-Modus)
 
-Liegt eine Spec-Änderung vor (der Spec-PR mit geänderten/neuen `.skip`'ten Tests ist schon auf `main`): **entskippe** die neuen + geänderten Tests, zieh den **Code** nach, bis sie grün sind, und **entferne toten Code** für entfernte REQs. An den Tests weiterhin **nur `.skip` entfernen** — die geänderten Assertions kamen von `spec-to-tests` (Spec-PR), du aktivierst sie nur (`verify-unskip` erzwingt das lokal vor dem PR).
+Liegt eine Spec-Änderung vor (die geänderten/neuen `.skip`'ten Tests liegen schon auf dem Feature-Branch): **entskippe** die neuen + geänderten Tests, zieh den **Code** nach, bis sie grün sind, und **entferne toten Code** für entfernte REQs. An den Tests weiterhin **nur `.skip` entfernen** — die geänderten Assertions kamen von `spec-to-tests` (Spec-PR), du aktivierst sie nur (`verify-unskip` erzwingt das lokal vor dem PR).
 
 ## Rückkante
 
