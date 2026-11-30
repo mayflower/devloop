@@ -137,3 +137,13 @@ test("[REQ-LOKAL-1] in specified entsteht nie eine Push-/PR-Aktion oder ein Merg
 test("[REQ-PR-4] Rueckkante an specify: Executor setzt specCritic zurueck -> der Treiber startet den Spec-Kritiker neu", () => {
   expect(nextAction(specified({ specCritic: undefined, reviewDecision: "changes-requested" }))).toEqual(SPAWN("spec-critic"));
 });
+
+test("[REQ-LOKAL-4] Gegenprobe zu M6: eine 'spec-review'-Approval (z. B. aus frueherem Stopp) oeffnet den decision-Stopp nicht", () => {
+  // Mutation 'decision || spec-review' macht diesen Test rot.
+  for (const n of [1, 2, 3, 4, 5]) {
+    for (const tier of TIERS) {
+      const s = specified({ tier, specCritic: completed(0, n), humanApprovals: { "spec-review": true } });
+      expect(nextAction(s), `n=${n}/${tier}`).toEqual(STOP("decision"));
+    }
+  }
+});
