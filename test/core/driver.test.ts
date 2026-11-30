@@ -2,6 +2,17 @@ import { test, expect } from "vitest";
 import { nextAction, type DriverState, type Action } from "../../src/core/driver.js";
 import type { LoopState, LoopParams } from "../../src/core/loop.js";
 
+// #46 Fassung 2: lokale Kette. Phasen: init -> specified -> tests-written -> [twin-written] -> implemented
+// -> gated -> critiqued -> pr-open. Aktionen OPEN_SPEC_PR / MERGE_SPEC_PR / MARK_READY entfallen,
+// neu OPEN_PR und VERIFY_SEAM. Neue Felder (specCritic, testsCommit, seam) setzen wir per Cast,
+// bis die Typen existieren.
+type St = Omit<Partial<DriverState>, "phase"> & {
+  phase: string;
+  specCritic?: unknown;
+  testsCommit?: string;
+  seam?: unknown;
+};
+
 const okGuards = { ok: true, missing: [] as string[] };
 const loop: LoopState = {
   iteration: 1,
@@ -11,13 +22,15 @@ const loop: LoopState = {
 };
 const loopParams: LoopParams = { maxIter: 5 };
 
-const base = (over: Partial<DriverState> = {}): DriverState => ({
-  tier: "T2",
-  guardians: okGuards,
-  phase: "init",
-  humanApprovals: {},
-  ...over,
-});
+const base = (over: Partial<St> = {}): DriverState =>
+  ({
+    tier: "T2",
+    guardians: okGuards,
+    phase: "init",
+    humanApprovals: {},
+    ...over,
+  }) as DriverState;
+const A = (a: unknown) => a as { kind: string; [k: string]: unknown };
 
 // --- Invariant 1: guardian precondition ---------------------------------------
 test("refuses the autonomous loop when guardians are missing (any phase)", () => {
@@ -34,50 +47,29 @@ test("guardian refusal has top priority even at init", () => {
   expect(nextAction(s).kind).toBe("REFUSE_GUARDIANS");
 });
 
-// --- Forward chain: spec-PR-first (spec+tests reviewed before code) ------------
+// --- Forward chain (lokal, kein Push vor OPEN_PR) -------------------------------
 test("init spawns specify", () => {
   expect(nextAction(base({ phase: "init" }))).toEqual({ kind: "SPAWN_STATION", station: "specify" });
 });
 
-test("specified spawns spec-to-tests (tests are authored before the spec-review stop)", () => {
-  expect(nextAction(base({ phase: "specified" }))).toEqual({
-    kind: "SPAWN_STATION",
-    station: "spec-to-tests",
-  });
+test("[REQ-SPECKRIT-1] specified spawns spec-critic first (no verdict yet)", () => {
+  expect(nextAction(base({ phase: "specified" }))).toEqual({ kind: "SPAWN_STATION", station: "spec-critic" });
 });
 
-test("tests-written opens the spec PR (spec + skipped tests) for review", () => {
-  expect(nextAction(base({ phase: "tests-written" }))).toEqual({ kind: "OPEN_SPEC_PR" });
+test("[REQ-SPECKRIT-1] specified with a clean spec-critic verdict spawns spec-to-tests", () => {
+  const s = base({ phase: "specified", specCritic: { status: "completed", round: 1, blockers: 0, openDecisions: 0 } });
+  expect(nextAction(s)).toEqual({ kind: "SPAWN_STATION", station: "spec-to-tests" });
 });
 
-// --- Invariant 2: spec-review stop is not skippable (now on the spec PR) -------
-test("spec-review stop is not skippable: spec-pr-open without approval stops for the human", () => {
-  const s = base({ phase: "spec-pr-open", humanApprovals: {} });
-  expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "spec-review" });
-});
-
-test("after spec-review approval, the spec PR is merged (not code yet)", () => {
-  const s = base({ phase: "spec-pr-open", humanApprovals: { "spec-review": true } });
-  expect(nextAction(s)).toEqual({ kind: "MERGE_SPEC_PR" });
-});
-
-test("spec-review is required for EVERY tier", () => {
-  for (const tier of ["T0", "T1", "T2", "T3"] as const) {
-    expect(nextAction(base({ tier, phase: "spec-pr-open", humanApprovals: {} }))).toEqual({
-      kind: "STOP_FOR_HUMAN",
-      stop: "spec-review",
-    });
-  }
-});
-
-test("only after the spec is merged to main does implement run (artifact handoff via main)", () => {
-  expect(nextAction(base({ phase: "spec-merged" }))).toEqual({
+test("[REQ-LOKAL-1] tests-written geht direkt zu implement (kein Spec-PR)", () => {
+  expect(nextAction(base({ phase: "tests-written" }))).toEqual({ kind: "SPAWN_STATION", station: "implement" });
+  expect(nextAction(base({ phase: "tests-written", twinEnabled: false }))).toEqual({
     kind: "SPAWN_STATION",
     station: "implement",
   });
 });
 
-test("implemented runs the gates", () => {
+test("implemented runs the gates (lokal)", () => {
   expect(nextAction(base({ phase: "implemented" }))).toEqual({ kind: "RUN_GATES" });
 });
 
@@ -104,89 +96,91 @@ test("gate tampering escalates (reward-hacking alarm)", () => {
   expect(nextAction(s).kind).toBe("ESCALATE");
 });
 
-// --- Invariant 3: T3-merge stop not skippable; T0/T1 auto-merge ----------------
-test("T3 merge stop is not skippable", () => {
-  const s = base({ tier: "T3", phase: "merge-pending", gateVerdict: "green", ready: true });
-  expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "t3-merge" });
+// --- REQ-PR-3: nach OPEN_PR fuer JEDES Tier ein Merge-Stopp ----------------------
+const prOpen = (over: Partial<St> = {}) => base({ phase: "pr-open", gateVerdict: "green", ...over });
+
+test("[REQ-PR-3] pr-open: T3 haelt am t3-merge-Stopp, DONE nur mit Token", () => {
+  expect(nextAction(prOpen({ tier: "T3" }))).toEqual({ kind: "STOP_FOR_HUMAN", stop: "t3-merge" });
+  expect(nextAction(prOpen({ tier: "T3", humanApprovals: { "t3-merge": true } }))).toEqual({ kind: "DONE" });
 });
 
-test("T3 proceeds to DONE only with the t3-merge token", () => {
-  const s = base({ tier: "T3", phase: "merge-pending", gateVerdict: "green", ready: true, humanApprovals: { "t3-merge": true } });
-  expect(nextAction(s)).toEqual({ kind: "DONE" });
-});
-
-test("T0/T1 auto-merge at green", () => {
-  for (const tier of ["T0", "T1"] as const) {
-    const s = base({ tier, phase: "merge-pending", gateVerdict: "green", ready: true });
-    expect(nextAction(s)).toEqual({ kind: "DONE" });
+test("[REQ-PR-3] pr-open: T0, T1 und T2 halten am merge-review-Stopp (kein Auto-Merge mehr)", () => {
+  // Mutation 'merge-review fuer T0/T1 entfernt (Auto-Merge zurueck)' macht diesen Test rot (DONE).
+  for (const tier of ["T0", "T1", "T2"] as const) {
+    expect(nextAction(prOpen({ tier }))).toEqual({ kind: "STOP_FOR_HUMAN", stop: "merge-review" });
+    expect(nextAction(prOpen({ tier, humanApprovals: { "merge-review": true } }))).toEqual({ kind: "DONE" });
   }
 });
 
-test("T2 stops for the required reviewer before merge", () => {
-  const s = base({ tier: "T2", phase: "merge-pending", gateVerdict: "green", ready: true });
-  expect(nextAction(s)).toEqual({ kind: "STOP_FOR_HUMAN", stop: "merge-review" });
+test("[REQ-PR-3] Gegenprobe: falsche Approval oeffnet den Stopp nicht (t3-merge bei T2, merge-review bei T3)", () => {
+  expect(nextAction(prOpen({ tier: "T2", humanApprovals: { "t3-merge": true } }))).toEqual({
+    kind: "STOP_FOR_HUMAN",
+    stop: "merge-review",
+  });
+  expect(nextAction(prOpen({ tier: "T3", humanApprovals: { "merge-review": true } }))).toEqual({
+    kind: "STOP_FOR_HUMAN",
+    stop: "t3-merge",
+  });
 });
 
-// --- Human rejection (changes requested) is a back-edge, not a dead end --------
-test("merge-pending + changes-requested -> RE_GEN (re-implement with the review as defect signal)", () => {
-  const s = base({ tier: "T2", phase: "merge-pending", gateVerdict: "green", ready: true, reviewDecision: "changes-requested" });
-  const a = nextAction(s);
-  expect(a.kind).toBe("RE_GEN");
-  if (a.kind === "RE_GEN") expect(a.feedback).toBe("defect-signal");
+// --- REQ-PR-4: Review mit Aenderungswuenschen ist eine Rueckkante ---------------
+test("[REQ-PR-4] pr-open + changes-requested -> RE_GEN (Defektsignal), jedes Tier, auch mit Approvals", () => {
+  for (const tier of ["T0", "T1", "T2", "T3"] as const) {
+    const a = nextAction(
+      prOpen({ tier, reviewDecision: "changes-requested", humanApprovals: { "merge-review": true, "t3-merge": true }, loop, loopParams }),
+    );
+    expect(a.kind).toBe("RE_GEN");
+    if (a.kind === "RE_GEN") expect(a.feedback).toBe("defect-signal");
+  }
 });
 
-test("spec-pr-open + changes-requested -> re-spec (SPAWN specify, amend per the review)", () => {
-  const s = base({ phase: "spec-pr-open", reviewDecision: "changes-requested" });
-  expect(nextAction(s)).toEqual({ kind: "SPAWN_STATION", station: "specify" });
+test("[REQ-PR-1] pr-open mit roten CI-Gates -> RE_GEN wie bisher, nie DONE", () => {
+  for (const tier of ["T0", "T2", "T3"] as const) {
+    const a = nextAction(
+      prOpen({ tier, gateVerdict: "red", humanApprovals: { "merge-review": true, "t3-merge": true }, loop, loopParams }),
+    );
+    expect(a.kind).toBe("RE_GEN");
+  }
 });
 
-test("changes-requested does not apply to T0/T1 auto-merge (no review there)", () => {
-  // reviewDecision undefined for T0/T1 -> normal auto-merge
-  expect(nextAction(base({ tier: "T1", phase: "merge-pending", gateVerdict: "green", ready: true }))).toEqual({ kind: "DONE" });
-});
-
-// --- Optional spec-to-twin station (twin as a pluggable capability) -----------
-test("tests-written spawns spec-to-twin when the twin is enabled (before the spec PR)", () => {
+// --- Optional spec-to-twin station --------------------------------------------
+test("tests-written spawns spec-to-twin when the twin is enabled", () => {
   expect(nextAction(base({ phase: "tests-written", twinEnabled: true }))).toEqual({
     kind: "SPAWN_STATION",
     station: "spec-to-twin",
   });
 });
 
-test("twin-written opens the spec PR (twin artifacts join spec + tests on the spec PR)", () => {
-  expect(nextAction(base({ phase: "twin-written", twinEnabled: true }))).toEqual({ kind: "OPEN_SPEC_PR" });
-});
-
-test("twin disabled (default) preserves the chain: tests-written goes straight to the spec PR", () => {
-  expect(nextAction(base({ phase: "tests-written" }))).toEqual({ kind: "OPEN_SPEC_PR" });
-  expect(nextAction(base({ phase: "tests-written", twinEnabled: false }))).toEqual({ kind: "OPEN_SPEC_PR" });
+test("twin-written geht zu implement (Twin-Artefakte laufen lokal mit)", () => {
+  expect(nextAction(base({ phase: "twin-written", twinEnabled: true }))).toEqual({
+    kind: "SPAWN_STATION",
+    station: "implement",
+  });
 });
 
 // --- Invariant 4: the driver never produces artifacts inline ------------------
-test("nextAction never produces artifacts inline (SPAWN_STATION is the only producer)", () => {
-  const ALLOWED: Action["kind"][] = [
+const PHASES = [
+  "init",
+  "specified",
+  "tests-written",
+  "twin-written",
+  "implemented",
+  "gated",
+  "critiqued",
+  "pr-open",
+] as const;
+
+test("nextAction never produces artifacts inline (SPAWN_STATION is the only producer); alte Aktionen kommen nie vor", () => {
+  const ALLOWED = [
     "REFUSE_GUARDIANS",
     "SPAWN_STATION",
-    "OPEN_SPEC_PR",
-    "MERGE_SPEC_PR",
+    "VERIFY_SEAM",
+    "OPEN_PR",
     "RUN_GATES",
     "STOP_FOR_HUMAN",
     "RE_GEN",
     "ESCALATE",
-    "MARK_READY",
     "DONE",
-  ];
-  const phases: DriverState["phase"][] = [
-    "init",
-    "specified",
-    "tests-written",
-    "twin-written",
-    "spec-pr-open",
-    "spec-merged",
-    "implemented",
-    "gated",
-    "critiqued",
-    "merge-pending",
   ];
   const tiers = ["T0", "T1", "T2", "T3"] as const;
   const verdicts = [undefined, "green", "red"] as const;
@@ -196,7 +190,7 @@ test("nextAction never produces artifacts inline (SPAWN_STATION is the only prod
     { "spec-review": true, "merge-review": true, "t3-merge": true },
   ] as const;
 
-  for (const phase of phases)
+  for (const phase of PHASES)
     for (const tier of tiers)
       for (const gateVerdict of verdicts)
         for (const humanApprovals of approvalSets) {
@@ -207,45 +201,40 @@ test("nextAction never produces artifacts inline (SPAWN_STATION is the only prod
 });
 
 // =====================================================================================
-// Befund-Ledger + bindendes Critic-Verdikt (REQ-CRITIC-4/6/7, REQ-BIND-2/3/5)
+// Befund-Ledger + bindendes Critic-Verdikt (REQ-CRITIC-4/6/7, REQ-BIND-2/3/5), lokal
 // =====================================================================================
 type Critic = NonNullable<DriverState["critic"]>;
 const notRun = (retried: boolean): Critic => ({ status: "not-run", retried });
 const rejected: Critic = { status: "completed", verdict: "rejected", retried: false };
 const accepted: Critic = { status: "completed", verdict: "accepted", retried: false };
-const critiqued = (critic: Critic | undefined, over: Partial<DriverState> = {}) =>
+const seamOk = { status: "ok" };
+const critiqued = (critic: Critic | undefined, over: Partial<St> = {}) =>
   base({ phase: "critiqued", gateVerdict: "green", critic, ...over });
 const TIERS = ["T0", "T1", "T2", "T3"] as const;
+const NEVER_PR = ["OPEN_PR", "DONE"];
 
-// --- REQ-CRITIC-4 (Probe h): genau ein Neustart ------------------------------------------------
 test("[REQ-CRITIC-4] critiqued + not-run, noch nicht neu gestartet -> critic erneut spawnen", () => {
   for (const tier of TIERS) {
-    expect(nextAction(critiqued(notRun(false), { tier }))).toEqual({
-      kind: "SPAWN_STATION",
-      station: "critic",
-    });
+    expect(nextAction(critiqued(notRun(false), { tier }))).toEqual({ kind: "SPAWN_STATION", station: "critic" });
   }
 });
 
-test("[REQ-CRITIC-4] (Probe h) critiqued + not-run NACH dem Neustart -> ESCALATE critic-not-run (nicht ein zweiter Neustart)", () => {
+test("[REQ-CRITIC-4] critiqued + not-run NACH dem Neustart -> ESCALATE critic-not-run", () => {
   for (const tier of TIERS) {
-    expect(nextAction(critiqued(notRun(true), { tier }))).toEqual({
-      kind: "ESCALATE",
-      reason: "critic-not-run",
-    });
+    expect(nextAction(critiqued(notRun(true), { tier }))).toEqual({ kind: "ESCALATE", reason: "critic-not-run" });
   }
 });
 
-test("[REQ-CRITIC-4] (Probe b) not-run führt nie zu MARK_READY oder DONE, in keinem Tier", () => {
+test("[REQ-CRITIC-4] not-run fuehrt nie zu OPEN_PR/VERIFY_SEAM/DONE, auch mit seam ok und Approvals", () => {
   for (const tier of TIERS)
-    for (const retried of [false, true])
-      for (const ready of [undefined, false, true]) {
-        const a = nextAction(critiqued(notRun(retried), { tier, ready, humanApprovals: { "merge-review": true, "t3-merge": true } }));
-        expect(["MARK_READY", "DONE"]).not.toContain(a.kind);
-      }
+    for (const retried of [false, true]) {
+      const a = nextAction(
+        critiqued(notRun(retried), { tier, seam: seamOk, humanApprovals: { "merge-review": true, "t3-merge": true } }),
+      );
+      expect([...NEVER_PR, "VERIFY_SEAM"]).not.toContain(a.kind);
+    }
 });
 
-// --- REQ-CRITIC-6: rejected -> Rückkante über nextLoopDecision ---------------------------------------
 test("[REQ-CRITIC-6] rejected -> RE_GEN wie beim roten Gate (gleiche Action)", () => {
   for (const tier of TIERS) {
     const viaCritic = nextAction(critiqued(rejected, { tier, loop, loopParams }));
@@ -275,103 +264,111 @@ test("[REQ-CRITIC-6] rejected + Oszillation / MaxIter / Tamper eskalieren mit de
   expect(nextAction(critiqued(rejected, { loop: { ...loop, gateChangedNotCode: true }, loopParams }))).toEqual({ kind: "ESCALATE", reason: "ESCALATE_GATE_TAMPER" });
 });
 
-test("[REQ-CRITIC-6] rejected ohne loop/loopParams -> ESCALATE loop-params-required (wie beim roten Gate)", () => {
+test("[REQ-CRITIC-6] rejected ohne loop/loopParams -> ESCALATE loop-params-required", () => {
   expect(nextAction(critiqued(rejected))).toEqual({ kind: "ESCALATE", reason: "loop-params-required" });
 });
 
-test("[REQ-CRITIC-6] rejected führt nie zu MARK_READY oder DONE, auch nicht bei T0/T1 oder mit ready/Approvals", () => {
-  for (const tier of TIERS)
-    for (const ready of [undefined, false, true]) {
-      const a = nextAction(critiqued(rejected, { tier, ready, loop, loopParams, humanApprovals: { "merge-review": true, "t3-merge": true } }));
-      expect(["MARK_READY", "DONE"]).not.toContain(a.kind);
-    }
-});
-
-// --- REQ-CRITIC-7 / REQ-BIND-2: accepted -> MARK_READY, danach merge-pending-Verhalten --------------
-test("[REQ-CRITIC-7] accepted und noch nicht ready -> MARK_READY (jedes Tier)", () => {
+test("[REQ-CRITIC-6] rejected fuehrt nie zu OPEN_PR oder DONE, auch nicht mit seam ok und Approvals", () => {
   for (const tier of TIERS) {
-    expect(nextAction(critiqued(accepted, { tier }))).toEqual({ kind: "MARK_READY" });
-    expect(nextAction(critiqued(accepted, { tier, ready: false }))).toEqual({ kind: "MARK_READY" });
+    const a = nextAction(
+      critiqued(rejected, { tier, seam: seamOk, loop, loopParams, humanApprovals: { "merge-review": true, "t3-merge": true } }),
+    );
+    expect(NEVER_PR).not.toContain(a.kind);
   }
 });
 
-test("[REQ-BIND-2] MARK_READY kommt vor jedem Merge-Stop: auch bei T3 mit vorhandenem Token zuerst MARK_READY", () => {
-  expect(nextAction(critiqued(accepted, { tier: "T3", humanApprovals: { "t3-merge": true } }))).toEqual({ kind: "MARK_READY" });
+// --- REQ-LOKAL-3 / REQ-PR-1: accepted -> VERIFY_SEAM -> OPEN_PR ----------------------
+test("[REQ-PR-1] accepted, Trennung noch nicht geprueft -> VERIFY_SEAM (jedes Tier), nie OPEN_PR", () => {
+  for (const tier of TIERS) expect(nextAction(critiqued(accepted, { tier }))).toEqual({ kind: "VERIFY_SEAM" });
 });
 
-test("[REQ-CRITIC-7] accepted + ready verhält sich wie merge-pending (T0/T1 DONE, T2/T3 Stop)", () => {
-  for (const tier of ["T0", "T1"] as const) {
-    expect(nextAction(critiqued(accepted, { tier, ready: true }))).toEqual({ kind: "DONE" });
+test("[REQ-PR-1] accepted + seam ok -> OPEN_PR (jedes Tier)", () => {
+  for (const tier of TIERS) expect(nextAction(critiqued(accepted, { tier, seam: seamOk }))).toEqual({ kind: "OPEN_PR" });
+});
+
+test("[REQ-LOKAL-3] seam violation oder error -> kein PR, sondern RE_GEN (Defektsignal, frischer Kontext nicht noetig)", () => {
+  // Mutation 'verify-unskip-Pruefung vor OPEN_PR uebersprungen' (seam ignoriert) macht diesen Test rot.
+  for (const status of ["violation", "error"]) {
+    for (const tier of TIERS) {
+      const a = A(nextAction(critiqued(accepted, { tier, seam: { status, detail: "x" }, loop, loopParams })));
+      expect(a.kind, `${tier}/${status}`).toBe("RE_GEN");
+      expect(a.feedback).toBe("defect-signal");
+      expect(a.freshContext).toBe(false);
+    }
   }
-  expect(nextAction(critiqued(accepted, { tier: "T2", ready: true }))).toEqual({ kind: "STOP_FOR_HUMAN", stop: "merge-review" });
-  expect(nextAction(critiqued(accepted, { tier: "T3", ready: true }))).toEqual({ kind: "STOP_FOR_HUMAN", stop: "t3-merge" });
-  expect(nextAction(critiqued(accepted, { tier: "T3", ready: true, humanApprovals: { "t3-merge": true } }))).toEqual({ kind: "DONE" });
 });
 
-// --- REQ-BIND-5: kein Pfad nach merge-pending/DONE ohne bewiesenes accepted ----------------------------
-test("[REQ-BIND-5] merge-pending ohne ready === true liefert nie DONE/Merge-Stop, sondern critic (jedes Tier, mit allen Approvals)", () => {
-  for (const tier of TIERS)
-    for (const ready of [undefined, false])
-      for (const humanApprovals of [{}, { "merge-review": true, "t3-merge": true }] as const) {
-        expect(nextAction(base({ tier, phase: "merge-pending", gateVerdict: "green", ready, humanApprovals }))).toEqual({
-          kind: "SPAWN_STATION",
-          station: "critic",
-        });
-      }
+test("[REQ-LOKAL-3] seam violation/error laeuft wie ein rotes Gate ueber nextLoopDecision: dieselbe Aktion, dieselben Grenzen", () => {
+  const seamBad = { status: "violation", detail: "x" };
+  const same = (l: LoopState) => {
+    const viaSeam = nextAction(critiqued(accepted, { seam: seamBad, loop: l, loopParams }));
+    const viaGate = nextAction(base({ phase: "gated", gateVerdict: "red", loop: l, loopParams }));
+    expect(viaSeam).toEqual(viaGate);
+    return viaSeam;
+  };
+  expect(same(loop).kind).toBe("RE_GEN");
+  // erreichtes maxIter: ESCALATE statt RE_GEN
+  expect(same({ ...loop, iteration: 5 })).toEqual({ kind: "ESCALATE", reason: "ESCALATE_MAX_ITER" });
+  const osc = { ...loop, lastRound: { judged: true, progress: true, oscillation: true } };
+  expect(same(osc)).toEqual({ kind: "ESCALATE", reason: "ESCALATE_OSCILLATION" });
+  const stag = { ...loop, lastRound: { judged: true, progress: false, oscillation: false } };
+  expect(same(stag)).toMatchObject({ kind: "RE_GEN", freshContext: true });
+  // ohne loop/loopParams: wie beim roten Gate
+  expect(nextAction(critiqued(accepted, { seam: seamBad }))).toEqual({ kind: "ESCALATE", reason: "loop-params-required" });
 });
 
-test("[REQ-BIND-5] Invariante: DONE nur aus bewiesenem accepted (ready === true) in merge-pending bzw. critiqued+accepted", () => {
-  const phases: DriverState["phase"][] = [
-    "init", "specified", "tests-written", "twin-written", "spec-pr-open", "spec-merged",
-    "implemented", "gated", "critiqued", "merge-pending",
-  ];
+test("[REQ-LOKAL-3] unbekannter seam-Status ist fail-closed: kein OPEN_PR", () => {
+  for (const status of ["OK", "passed", "", undefined]) {
+    const a = nextAction(critiqued(accepted, { seam: { status }, loop, loopParams }));
+    expect(a.kind).not.toBe("OPEN_PR");
+  }
+});
+
+test("[REQ-PR-1] VERIFY_SEAM/OPEN_PR vor jedem Merge-Stopp: auch bei T3 mit Token kommt aus critiqued nie DONE", () => {
+  expect(nextAction(critiqued(accepted, { tier: "T3", humanApprovals: { "t3-merge": true } }))).toEqual({ kind: "VERIFY_SEAM" });
+  expect(nextAction(critiqued(accepted, { tier: "T3", seam: seamOk, humanApprovals: { "t3-merge": true } }))).toEqual({ kind: "OPEN_PR" });
+});
+
+test("[REQ-PR-1] Invariante: OPEN_PR nur aus critiqued + accepted + seam ok (+ Smoke, falls eingeschaltet); DONE nur aus pr-open mit passender Approval", () => {
+  // Mutation 'OPEN_PR vor dem akzeptierten Kritiker' macht diesen Test rot.
   const critics: (Critic | undefined)[] = [undefined, notRun(false), notRun(true), rejected, accepted];
-  const approvals = [{}, { "spec-review": true, "merge-review": true, "t3-merge": true }] as const;
-  for (const phase of phases)
+  const seams = [undefined, seamOk, { status: "violation", detail: "x" }, { status: "error", detail: "x" }];
+  const approvals = [{}, { "spec-review": true, decision: true, "merge-review": true, "t3-merge": true }] as const;
+  let opened = 0;
+  for (const phase of PHASES)
     for (const tier of TIERS)
       for (const gateVerdict of [undefined, "green", "red"] as const)
         for (const critic of critics)
-          for (const ready of [undefined, false, true])
+          for (const seam of seams)
             for (const reviewDecision of [undefined, "changes-requested"] as const)
               for (const humanApprovals of approvals) {
-                const a = nextAction(base({ phase, tier, gateVerdict, critic, ready, reviewDecision, humanApprovals, loop, loopParams }));
-                if (a.kind === "DONE") {
-                  expect(ready).toBe(true);
-                  expect(["merge-pending", "critiqued"]).toContain(phase);
-                  if (phase === "critiqued") expect(critic).toMatchObject({ status: "completed", verdict: "accepted" });
-                }
-                if (a.kind === "MARK_READY") {
+                const a = A(nextAction(base({ phase, tier, gateVerdict, critic, seam, reviewDecision, humanApprovals, loop, loopParams })));
+                if (a.kind === "OPEN_PR") {
+                  opened++;
                   expect(phase).toBe("critiqued");
                   expect(critic).toMatchObject({ status: "completed", verdict: "accepted" });
-                  expect(ready).not.toBe(true);
+                  expect(seam).toEqual(seamOk);
+                }
+                if (a.kind === "VERIFY_SEAM") {
+                  expect(phase).toBe("critiqued");
+                  expect(critic).toMatchObject({ status: "completed", verdict: "accepted" });
+                }
+                if (a.kind === "DONE") {
+                  expect(phase).toBe("pr-open");
+                  expect(reviewDecision).toBeUndefined();
+                  expect(gateVerdict).not.toBe("red");
+                  expect(humanApprovals).toHaveProperty(tier === "T3" ? "t3-merge" : "merge-review");
                 }
                 if (a.kind === "STOP_FOR_HUMAN" && (a.stop === "merge-review" || a.stop === "t3-merge")) {
-                  expect(ready).toBe(true);
+                  expect(phase).toBe("pr-open");
                 }
               }
+  expect(opened).toBeGreaterThan(0); // der Wuerfel enthaelt den Erfolgsfall
 });
 
-test("[REQ-BIND-5] critiqued ohne critic-Ergebnis liefert nie MARK_READY/DONE", () => {
-  for (const tier of TIERS)
-    for (const ready of [undefined, false, true]) {
-      const a = nextAction(critiqued(undefined, { tier, ready }));
-      expect(["MARK_READY", "DONE"]).not.toContain(a.kind);
-    }
-});
-
-// --- REQ-BIND-3: changes-requested auf ready-PR -> zurück auf Draft ----------------------------------------
-test("[REQ-BIND-3] merge-pending + changes-requested -> RE_GEN mit markDraft: true (jedes Tier)", () => {
+test("[REQ-PR-1] critiqued ohne critic-Ergebnis liefert nie OPEN_PR/DONE", () => {
   for (const tier of TIERS) {
-    const a = nextAction(base({ tier, phase: "merge-pending", gateVerdict: "green", ready: true, reviewDecision: "changes-requested" }));
-    expect(a).toEqual({ kind: "RE_GEN", feedback: "defect-signal", freshContext: false, markDraft: true });
-  }
-});
-
-test("[REQ-BIND-3] markDraft kommt nur bei der Human-Rückkante, nicht beim roten Gate und nicht bei Critic-rejected", () => {
-  const red = nextAction(base({ phase: "gated", gateVerdict: "red", loop, loopParams }));
-  const rej = nextAction(critiqued(rejected, { loop, loopParams }));
-  for (const a of [red, rej]) {
-    expect(a.kind).toBe("RE_GEN");
-    expect((a as { markDraft?: boolean }).markDraft ?? false).toBe(false);
+    const a = nextAction(critiqued(undefined, { tier, seam: seamOk }));
+    expect(NEVER_PR).not.toContain(a.kind);
   }
 });
