@@ -25,6 +25,6 @@ try {
   const out = specReviewNeed({ repo, baseRef, specPath, diffPaths: diffPaths as string[] | undefined });
   process.stdout.write(JSON.stringify(out) + "\n");
 } catch (e) {
-  process.stderr.write(`spec-review-need: cannot read ${specPath} @ ${baseRef}: ${(e as Error).message}\n`);
+  process.stderr.write(`spec-review-need: cannot read ${specPath} (working tree) or @ ${baseRef}: ${(e as Error).message}\n`);
   process.exit(1);
 }

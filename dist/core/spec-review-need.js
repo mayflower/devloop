@@ -93,16 +93,8 @@ export function securityHitsOf(paths, globs) {
 export function specReviewNeed(input) {
     const { repo, baseRef, specPath } = input;
     const baseSpec = readBaseFile(repo, baseRef, specPath); // throws on an unresolvable ref
-    let newSpec;
-    try {
-        newSpec = readFileSync(join(repo, specPath), "utf8");
-    }
-    catch (e) {
-        // A deleted spec reads as empty: every REQ is "removed" -> a human must see it.
-        if (e.code !== "ENOENT")
-            throw e;
-        newSpec = "";
-    }
+    // Unreadable spec in the working tree (incl. missing) is an error, never "empty": exit 1 names the path.
+    const newSpec = readFileSync(join(repo, specPath), "utf8");
     const delta = reqDelta(baseSpec ?? "", newSpec);
     const { globs, source } = readSecurityGlobs(repo, baseRef);
     const candidates = [...touchedPaths(newSpec), ...(input.diffPaths ?? [])];

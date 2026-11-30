@@ -23,6 +23,6 @@ try {
     process.stdout.write(JSON.stringify(out) + "\n");
 }
 catch (e) {
-    process.stderr.write(`spec-review-need: cannot read ${specPath} @ ${baseRef}: ${e.message}\n`);
+    process.stderr.write(`spec-review-need: cannot read ${specPath} (working tree) or @ ${baseRef}: ${e.message}\n`);
     process.exit(1);
 }

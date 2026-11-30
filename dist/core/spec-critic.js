@@ -1,7 +1,6 @@
 // Spec critic output validation (#46, REQ-SPECKRIT-2/5). The status comes ONLY from validating the
 // raw output against the schema, never from a field the critic supplies. Anything that does not
 // validate is "not-run", never "completed without findings" (fail-closed at spec-pr-open).
-import { findVerdictObject } from "./critic.js";
 export const SPEC_KATEGORIEN = [
     "widerspruch",
     "luecke",
@@ -53,11 +52,26 @@ function toFinding(x, idx) {
     }
     return out;
 }
+// Pure JSON text, or exactly one ```json fence around it (whitespace around is fine). Any other
+// prose -> undefined (not-run): the schema is the only channel, prose could smuggle a second verdict.
+function verdictObject(raw) {
+    let text = raw.trim();
+    const fence = text.match(/^```json[ \t]*\r?\n([\s\S]*?)\r?\n?```$/);
+    if (fence)
+        text = fence[1].trim();
+    try {
+        const v = JSON.parse(text);
+        return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 export function parseSpecCriticOutput(raw, round) {
     const notRun = (reason) => ({ status: "not-run", round, reason });
-    const obj = findVerdictObject(raw);
+    const obj = verdictObject(raw);
     if (!obj)
-        return notRun("kein JSON-Objekt mit findings");
+        return notRun("weder reiner JSON-Text noch genau ein ```json-Zaun");
     if (!Array.isArray(obj.findings))
         return notRun("findings ist kein Array");
     const findings = [];

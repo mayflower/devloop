@@ -30,7 +30,7 @@ function objectEnd(s: string, start: number): number {
 }
 
 // First JSON object in the text that has a `findings` field (text/fences around it are fine).
-export function findVerdictObject(raw: string): Record<string, unknown> | undefined {
+function findVerdictObject(raw: string): Record<string, unknown> | undefined {
   let i = raw.indexOf("{");
   while (i !== -1) {
     const end = objectEnd(raw, i);
