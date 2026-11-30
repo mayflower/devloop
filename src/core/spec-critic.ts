@@ -44,8 +44,8 @@ function toFinding(x: unknown, idx: number): SpecFinding | string {
     return `Befund ${idx}: kategorie ungueltig`;
   }
   if (f.schwere !== "blocker" && f.schwere !== "hinweis") return `Befund ${idx}: schwere ungueltig`;
-  if (!isStr(f.beleg)) return `Befund ${idx}: beleg fehlt`;
-  if (!isStr(f.begruendung)) return `Befund ${idx}: begruendung fehlt`;
+  if (!isStr(f.beleg) || f.beleg.trim() === "") return `Befund ${idx}: beleg fehlt (Zitatpflicht)`;
+  if (!isStr(f.begruendung) || f.begruendung.trim() === "") return `Befund ${idx}: begruendung fehlt`;
   const out: SpecFinding = {
     req: f.req,
     kategorie: f.kategorie as SpecKategorie,
