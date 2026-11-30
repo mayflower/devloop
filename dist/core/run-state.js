@@ -2,13 +2,13 @@
 // after every step under $(git rev-parse --git-common-dir)/devloop/<slug>.json (outside the repo, shared
 // by all worktrees). Invalid content is an error, never a silent default.
 import { join } from "node:path";
+import { isValidSlug } from "./slug.js";
 import { PHASES } from "./driver.js";
 export class RunStateError extends Error {
 }
-const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const TIERS = ["T0", "T1", "T2", "T3"];
 export function assertSlug(slug) {
-    if (!SLUG.test(slug) || slug.includes(".."))
+    if (!isValidSlug(slug))
         throw new RunStateError(`ungueltiger slug: ${JSON.stringify(slug)}`);
 }
 export function runStatePath(gitCommonDir, slug) {

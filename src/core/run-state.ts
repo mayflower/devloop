@@ -3,6 +3,7 @@
 // by all worktrees). Invalid content is an error, never a silent default.
 
 import { join } from "node:path";
+import { isValidSlug } from "./slug.js";
 import { PHASES, type DriverState } from "./driver.js";
 
 export class RunStateError extends Error {}
@@ -10,11 +11,10 @@ export class RunStateError extends Error {}
 /** Flat run state: { slug, ...DriverState (incl. testsCommit), ledger?, specRounds? } (#46, REQ-LOKAL-5). */
 export type RunState = DriverState & { slug: string; ledger?: Record<string, unknown>; specRounds?: unknown[] };
 
-const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const TIERS = ["T0", "T1", "T2", "T3"];
 
 export function assertSlug(slug: string): void {
-  if (!SLUG.test(slug) || slug.includes("..")) throw new RunStateError(`ungueltiger slug: ${JSON.stringify(slug)}`);
+  if (!isValidSlug(slug)) throw new RunStateError(`ungueltiger slug: ${JSON.stringify(slug)}`);
 }
 
 export function runStatePath(gitCommonDir: string, slug: string): string {

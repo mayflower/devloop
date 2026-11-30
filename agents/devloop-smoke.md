@@ -1,6 +1,6 @@
 ---
 name: devloop-smoke
-description: Fährt den Smoke gegen einen LOKALEN Stack auf dem PR-Stand — auf dem echten Konsumentenpfad (Browser, API oder CLI, je nachdem, wer den geänderten Pfad aufruft) und mit beobachteter Wirkung, nicht nur Status. Liefert einen maschinenlesbaren Bericht plus eine Abnahme-Anleitung für den Menschen. Läuft nach einem akzeptierten Critic-Verdikt, vor MARK_READY; nur für Tiers, die das Ziel-Repo einschaltet. Ändert keinen Repo-Inhalt.
+description: Fährt den Smoke gegen einen LOKALEN Stack auf dem Branch-Stand — auf dem echten Konsumentenpfad (Browser, API oder CLI, je nachdem, wer den geänderten Pfad aufruft) und mit beobachteter Wirkung, nicht nur Status. Liefert einen maschinenlesbaren Bericht plus eine Abnahme-Anleitung für den Menschen. Läuft nach einem akzeptierten Critic-Verdikt, lokal vor OPEN_PR; nur für Tiers, die das Ziel-Repo einschaltet. Ändert keinen Repo-Inhalt.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -22,7 +22,7 @@ Du belegst, dass die Änderung **auf dem Weg wirkt, auf dem sie benutzt wird**. 
    - `api` — nur Clients ohne Oberfläche (MCP, andere Dienste, externe Integrationen): echte Anfragen durch das Gateway mit **echten Tokens** aus dem lokalen Identity-Provider, keine selbst signierten.
    - `cli` / `other` — Jobs, Konsumenten von Events usw.
    Kein Laufzeitkonsument (reine Doku, Testcode, Build-Konfiguration): `cases: []` und `notApplicable` mit Begründung — die Konsumenten-Analyse muss trotzdem drinstehen.
-3. **Stack aufbauen** nach `smoke.setup`, auf dem **PR-Stand** (eigener, abgekoppelter Worktree des PR-HEAD). Eigene, eindeutig benannte Testkonten anlegen. **Nur lokal:** keine Produktions-URLs, keine echten Zugangsdaten, keine geteilten Umgebungen.
+3. **Stack aufbauen** nach `smoke.setup`, auf dem **Branch-Stand** `devloop/spec/<slug>` (eigener, abgekoppelter Worktree; noch kein PR). Eigene, eindeutig benannte Testkonten anlegen. **Nur lokal:** keine Produktions-URLs, keine echten Zugangsdaten, keine geteilten Umgebungen.
 4. **Fälle fahren.** Je Fall: Zustand **vorher** messen → Aktion → Zustand **nachher** messen. `effect` ist der Wirkungsbeleg (DB-Zeile, gespeicherte Datei, gerenderter Inhalt, ausgelöstes Event) — ein HTTP-Status allein ist kein Smoke. Fälle aus der Spec abdecken; dazu die Gegenfälle, die geschlossen bleiben müssen (ohne Token, falsche Rolle, gefälschte Header).
 5. **Abnahme-Anleitung schreiben** (`abnahme`, Markdown): kurze, kopierbare Schritte, mit denen der Mensch dieselben Fälle **selbst** am laufenden Stack prüfen kann — woran er Erfolg erkennt, welche Testkonten es gibt. Das ist das wichtigste Ergebnis für den Menschen.
    Seit #46 läuft der Smoke **lokal vor `OPEN_PR`**, auf dem Branch-Stand ohne PR. Die `abnahme` geht in den PR-Body des End-PR (Abschnitt „Smoke-Abnahme“) und ist neben dem Review das Haupttor: Der Mensch hat die Spec im Normalfall nicht vorab gelesen. Schreib sie so, dass ein Fremder die Annahmen der Spec (`## Annahmen`) am laufenden Stack prüfen kann.
@@ -44,7 +44,7 @@ Genau **ein** Objekt mit `cases` in der ganzen Nachricht — das Beispiel unten 
   "consumers": [
     { "changed": "PATCH /api/boardgames/{id}/versions/{vid}", "caller": "wuerfelgeist-mcp update_version", "evidence": "services/wuerfelgeist-mcp/src/domain/versions/VersionsClient.ts:42" }
   ],
-  "setup": { "ok": true, "steps": ["infra gestartet", "Gateway aus PR-HEAD", "Testkonten smoke-user, smoke-mod"] },
+  "setup": { "ok": true, "steps": ["infra gestartet", "Gateway aus Branch-HEAD", "Testkonten smoke-user, smoke-mod"] },
   "cases": [
     { "id": "user-patch", "req": "REQ-X-1", "mode": "api",
       "action": "PATCH notes als user",
