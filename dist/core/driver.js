@@ -117,14 +117,16 @@ function handlePrOpen(state) {
             ? { kind: "DONE" }
             : { kind: "STOP_FOR_HUMAN", stop: "merge-review" };
 }
-// Local seam check before the PR (REQ-LOKAL-3): a violation or read error is a defect signal.
+// Local seam check before the PR (REQ-LOKAL-3): "ok" opens the PR. A violation, a read error and any
+// unknown status are fail-closed: like a red gate they go through nextLoopDecision (same back-edge, same
+// limits: max iterations, oscillation, stagnation); the seam violation is the defect signal.
 function seamGate(state) {
     const s = state.seam;
     if (!s)
         return { kind: "VERIFY_SEAM" };
     if (s.status === "ok")
         return { kind: "OPEN_PR" };
-    return { kind: "RE_GEN", feedback: "defect-signal", freshContext: false };
+    return handleRedGate(state);
 }
 export function nextAction(state) {
     // Invariant 1: without the guardians, the autonomous loop is refused outright.

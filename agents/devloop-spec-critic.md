@@ -1,7 +1,7 @@
 ---
 name: devloop-spec-critic
 description: Spec-Kritiker (#46). Frischer, NUR lesender Subagent, der die ganze Spec gegen ihre Grundlage prüft (Issue samt Kommentaren, im Spec-Kopf genannte Dokumente, constitution.md des Ziel-Repos). Meldet Befunde mit Kategorie, Schwere und wörtlichem Zitat, dazu offene Produktentscheidungen mit Optionen und Empfehlung. Läuft nach specify, vor spec-to-tests; seine Blocker gehen per Rückkante an specify.
-tools: Read, Glob, Grep, Bash
+tools: Read, Glob, Grep
 ---
 
 # Station: spec-critic

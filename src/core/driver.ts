@@ -70,8 +70,6 @@ export interface DriverState {
   critic?:
     | { status: "completed"; verdict: "accepted" | "rejected"; retried: boolean }
     | { status: "not-run"; retried: boolean };
-  // The end-PR is open (OPEN_PR then means: push the new commits to it). Set by the executor.
-  prOpen?: boolean;
   // Commit in which spec-to-tests wrote the tests (REQ-LOKAL-2); the seam check compares against it.
   testsCommit?: string;
   // Result of VERIFY_SEAM (verify-unskip <repo> <testsCommit> devloop/<slug>), set by the executor,
@@ -177,12 +175,14 @@ function handlePrOpen(state: DriverState): Action {
       : { kind: "STOP_FOR_HUMAN", stop: "merge-review" };
 }
 
-// Local seam check before the PR (REQ-LOKAL-3): a violation or read error is a defect signal.
+// Local seam check before the PR (REQ-LOKAL-3): "ok" opens the PR. A violation, a read error and any
+// unknown status are fail-closed: like a red gate they go through nextLoopDecision (same back-edge, same
+// limits: max iterations, oscillation, stagnation); the seam violation is the defect signal.
 function seamGate(state: DriverState): Action {
   const s = state.seam;
   if (!s) return { kind: "VERIFY_SEAM" };
   if (s.status === "ok") return { kind: "OPEN_PR" };
-  return { kind: "RE_GEN", feedback: "defect-signal", freshContext: false };
+  return handleRedGate(state);
 }
 
 export function nextAction(state: DriverState): Action {

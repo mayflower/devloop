@@ -17,33 +17,29 @@ export function runStatePath(gitCommonDir, slug) {
 }
 const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 function validateState(st) {
-    if (!isObj(st))
-        throw new RunStateError("state ist kein Objekt");
     if (typeof st.tier !== "string" || !TIERS.includes(st.tier))
-        throw new RunStateError("state.tier ungueltig");
+        throw new RunStateError("tier ungueltig");
     const g = st.guardians;
     if (!isObj(g) || typeof g.ok !== "boolean" || !Array.isArray(g.missing) || !g.missing.every((m) => typeof m === "string")) {
-        throw new RunStateError("state.guardians ungueltig");
+        throw new RunStateError("guardians ungueltig");
     }
     if (typeof st.phase !== "string" || !PHASES.includes(st.phase))
-        throw new RunStateError("state.phase ungueltig");
+        throw new RunStateError("phase ungueltig");
     const ha = st.humanApprovals;
     if (!isObj(ha) || !Object.values(ha).every((v) => typeof v === "boolean"))
-        throw new RunStateError("state.humanApprovals ungueltig");
+        throw new RunStateError("humanApprovals ungueltig");
     if (st.testsCommit !== undefined && (typeof st.testsCommit !== "string" || st.testsCommit === "")) {
-        throw new RunStateError("state.testsCommit ungueltig");
+        throw new RunStateError("testsCommit ungueltig");
     }
     for (const k of ["specCritic", "seam", "critic", "smoke", "loop", "loopParams"]) {
         if (st[k] !== undefined && !isObj(st[k]))
-            throw new RunStateError(`state.${k} ungueltig`);
+            throw new RunStateError(`${k} ungueltig`);
     }
-    return st;
 }
-export function serializeRunState(state, extra) {
-    assertSlug(extra.slug);
-    const rs = { version: 1, slug: extra.slug, state, ledger: extra.ledger ?? {}, specRounds: extra.specRounds ?? [] };
-    parseRunState(JSON.stringify(rs)); // never write what cannot be read back
-    return JSON.stringify(rs, null, 2) + "\n";
+export function serializeRunState(obj) {
+    const text = JSON.stringify(obj, null, 2) + "\n";
+    parseRunState(text); // never write what cannot be read back
+    return text;
 }
 export function parseRunState(text) {
     let v;
@@ -55,14 +51,13 @@ export function parseRunState(text) {
     }
     if (!isObj(v))
         throw new RunStateError("kein JSON-Objekt");
-    if (v.version !== 1)
-        throw new RunStateError("version ungueltig");
     if (typeof v.slug !== "string")
         throw new RunStateError("slug fehlt");
     assertSlug(v.slug);
-    if (!isObj(v.ledger))
+    if (v.ledger !== undefined && !isObj(v.ledger))
         throw new RunStateError("ledger ungueltig");
-    if (!Array.isArray(v.specRounds))
+    if (v.specRounds !== undefined && !Array.isArray(v.specRounds))
         throw new RunStateError("specRounds ungueltig");
-    return { version: 1, slug: v.slug, state: validateState(v.state), ledger: v.ledger, specRounds: v.specRounds };
+    validateState(v);
+    return v;
 }

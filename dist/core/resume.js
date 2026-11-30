@@ -1,7 +1,6 @@
 // Stateless resume: reconstruct the driver phase from a PR's GitHub facts (no local run-state —
 // GitHub + the repo ARE the durable state). A new session can pick up a feature mid-flight,
 // including after the human ended the session, reviewed, and requested changes.
-import { isSpecBranch } from "./unskip.js";
 // Map GitHub's statusCheckRollup entries to a single checks verdict. No checks yet -> pending
 // (don't mistake "CI hasn't run" for green); any incomplete -> pending; any non-success
 // conclusion -> red; otherwise green.
@@ -16,56 +15,21 @@ export function rollupStatus(entries) {
     return "green";
 }
 export function reconstructState(facts) {
-    const out = { phase: "implemented", humanApprovals: {}, done: false };
+    const out = { phase: "pr-open", humanApprovals: {}, done: false };
     if (facts.reviewDecision === "changes-requested")
         out.reviewDecision = "changes-requested";
-    // #46 (Fassung 2): the end-PR runs on devloop/spec/<slug>. An open one is at the human review
-    // (pr-open), CI is authoritative there; a merged one is done. Local runs without a PR are not
-    // reconstructed from GitHub but from the run-state file (resume <slug>).
-    if (isSpecBranch(facts.headBranch)) {
-        out.phase = "pr-open";
-        out.prOpen = true;
-        if (facts.merged) {
-            out.done = true;
-            return out;
-        }
-        if (facts.checks === "red")
-            out.gateVerdict = "red";
-        else if (facts.checks === "green")
-            out.gateVerdict = "green";
-        if (facts.reviewDecision === "approved") {
-            out.humanApprovals["merge-review"] = true;
-            out.humanApprovals["t3-merge"] = true; // GitHub approval satisfies whichever the tier needs
-        }
-        return out;
-    }
-    // Implementation PR.
-    if (facts.merged) {
-        out.phase = "pr-open";
-        out.prOpen = true;
-        out.done = true; // feature already merged — nothing to do
-        return out;
-    }
-    if (facts.checks === "red") {
-        out.phase = "gated";
-        out.gateVerdict = "red"; // back-edge: re-implement against the red gate
-        return out;
-    }
-    if (facts.checks === "pending") {
-        out.phase = "implemented"; // gates still running — observe / await CI
-        return out;
-    }
-    if (facts.draft === true) {
-        // Green but still draft: the critic has not accepted yet (REQ-BIND-4) -> back to the critic,
-        // never merge-pending, whatever the review decision says.
-        out.phase = "gated";
-        out.gateVerdict = "green";
-        return out;
-    }
-    // checks green, ready for review -> at the merge gate; the review decision drives what's next.
+    // #46 (Fassung 2): every open PR on devloop/* (end-PR on devloop/spec/<slug>, or a later impl PR on
+    // devloop/<slug>) is at the human review: pr-open, CI is authoritative there; merged -> done.
+    // Local runs without a PR are not reconstructed from GitHub but from the run-state file (resume <slug>).
     out.phase = "pr-open";
-    out.gateVerdict = "green";
-    out.prOpen = true;
+    if (facts.merged) {
+        out.done = true;
+        return out;
+    }
+    if (facts.checks === "red")
+        out.gateVerdict = "red";
+    else if (facts.checks === "green")
+        out.gateVerdict = "green";
     if (facts.reviewDecision === "approved") {
         out.humanApprovals["merge-review"] = true;
         out.humanApprovals["t3-merge"] = true; // GitHub approval satisfies whichever the tier needs

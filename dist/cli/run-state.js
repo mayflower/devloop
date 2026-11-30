@@ -1,6 +1,6 @@
 // CLI: local run state of a devloop run (#46, REQ-LOKAL-5).
 //   run-state read  <repo> <slug>   -> stdout: the stored JSON; exit 1 if missing or invalid
-//   run-state write <repo> <slug>   <- stdin: {"state":<DriverState>,"ledger"?:{},"specRounds"?:[]}; atomic (tmp + rename)
+//   run-state write <repo> <slug>   <- stdin: {"slug":<slug>,...DriverState,"ledger"?:{}} (flat); atomic (tmp + rename)
 // Location: $(git rev-parse --git-common-dir)/devloop/<slug>.json (not in the repo, shared by all worktrees).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -38,7 +38,9 @@ if (cmd === "read") {
 else {
     try {
         const input = JSON.parse(await readStdin());
-        const text = serializeRunState(input.state, { slug, ledger: input.ledger, specRounds: input.specRounds });
+        if (input?.slug !== slug)
+            throw new Error(`slug in stdin (${JSON.stringify(input?.slug)}) passt nicht zum Argument`);
+        const text = serializeRunState(input);
         mkdirSync(dirname(path), { recursive: true });
         const tmp = `${path}.${process.pid}.tmp`;
         writeFileSync(tmp, text);

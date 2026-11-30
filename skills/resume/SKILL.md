@@ -18,8 +18,8 @@ Branch), nicht im Agenten-Kontext; diese Skill rekonstruiert ihn daraus.
 
 Ohne PR gibt es nichts auf GitHub. Der Executor speichert den Laufzustand nach jedem Schritt unter `$(git rev-parse --git-common-dir)/devloop/<slug>.json`. Resume:
 1. Wächter-Vorbedingung wie unten.
-2. `node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/run-state.js read <repo> <slug>` → `{state, ledger, specRounds}` (Exit 1: fehlt oder ungültig → melden, **nie** raten oder neu anfangen).
-3. `state` an `next-action` geben und fortfahren wie im Loop. Der Ledger und die Spec-Kritik-Runden sind dabei erhalten.
+2. `node "${CLAUDE_PLUGIN_ROOT}"/dist/cli/run-state.js read <repo> <slug>` → `{slug, ...DriverState, ledger}` (flach) (Exit 1: fehlt oder ungültig → melden, **nie** raten oder neu anfangen).
+3. Das Objekt (ohne `slug`/`ledger`) als `DriverState` an `next-action` geben und fortfahren wie im Loop; der Ledger ist erhalten.
 Die Datei liegt außerhalb des Repos und ist für alle Worktrees sichtbar; geht die Maschine verloren, ist der Lauf weg (bekannte Grenze).
 
 ## Lauf mit offenem End-PR (`resume <pr>`)
