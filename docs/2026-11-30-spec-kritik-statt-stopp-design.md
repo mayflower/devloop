@@ -12,7 +12,7 @@
 >   sichert die Kette ab.
 > - Lokal hält die Kette nur bei einer echten offenen Produktentscheidung.
 >
-> Status: **Entwurf, Fassung 2** (2026-11-30). Sie ersetzt die am 2026-11-30 abgenommene
+> Status: **abgenommen, Fassung 2** (2026-11-30). Sie ersetzt die am 2026-11-30 abgenommene
 > Fassung 1 (Spec-PR mit bedingter Freigabe). Gründe:
 > - Unter „Require review from Code Owners“ hätte GitHub für jeden Spec-PR trotzdem ein Review
 >   verlangt.
